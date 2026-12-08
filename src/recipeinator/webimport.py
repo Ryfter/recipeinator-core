@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from html.parser import HTMLParser
 import ipaddress
@@ -33,6 +34,7 @@ __all__ = [
     "import_url",
 ]
 
+_MAX_SECONDS = 30.0
 _MAX_BYTES = 3 * 1024 * 1024
 _MAX_REDIRECTS = 5
 _MAX_ITEMS = 200
@@ -240,8 +242,11 @@ def fetch_page(
     current = url
     redirects = 0
 
+    deadline = time.monotonic() + _MAX_SECONDS  # the per-read timeout alone lets a slow page hold on for ever
     while True:
         parts, host, _port = _split_url(current)
+        if time.monotonic() > deadline:
+            raise FetchError("That page took too long.")
         addresses = _address_objects(host, resolver)
         if any(not _is_public_address(address) for address in addresses):
             raise FetchError("That address is not allowed.")
@@ -295,6 +300,8 @@ def fetch_page(
                             for chunk in response.iter_bytes():
                                 if not chunk:
                                     continue
+                                if time.monotonic() > deadline:
+                                    raise FetchError("That page took too long.")
                                 if len(body) + len(chunk) > _MAX_BYTES:
                                     raise FetchError("That page is too large.")
                                 body.extend(chunk)

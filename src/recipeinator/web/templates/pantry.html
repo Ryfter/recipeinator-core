@@ -7,7 +7,7 @@
 <p>Type what you have in your kitchen and we will sort your saved recipes by how little shopping they need. {% if staples_list %}{{ staples_list | join(", ") }} are assumed to be on hand, so those staples will not hold a recipe back.{% else %}No staples are assumed to be on hand, so no staple ingredients will be excluded.{% endif %}</p>
 {% endif %}
 
-<form method="post" action="/pantry/find">
+<form method="post" action="/pantry/find" class="fields">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <label for="have">What do you have?</label>
   <textarea id="have" name="have" rows="5" placeholder="What do you have?">{{ have_text }}</textarea>
@@ -21,10 +21,36 @@
   <button type="submit">Clear search</button>
 </form>
 
+<section class="pantry-use-by">
+  <h2>Use these first</h2>
+  {% if use_by_error %}<p class="form-error" role="alert">{{ use_by_error }}</p>{% endif %}
+  {% if use_by %}
+  <ul class="use-by-list">
+    {% for row in use_by %}
+    <li{% if row.soon %} class="is-soon"{% endif %}>
+      <span><strong>{{ row.item }}</strong> {{ row.when }}, {{ row.day }}</span>
+      <form method="post" action="/pantry/use-by/remove">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="item" value="{{ row.item }}">
+        <button type="submit" class="btn-secondary" aria-label="Remove {{ row.item }}">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if use_first %}<p><a href="/pantry?{{ {'have': use_first} | urlencode }}">Find recipes that use what is about to go off</a></p>{% endif %}
+  {% endif %}
+  <form method="post" action="/pantry/use-by" class="fields">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Item <input type="text" name="item" maxlength="80" required></label>
+    <label>Use by <input type="date" name="day" required></label>
+    <button type="submit">Add date</button>
+  </form>
+</section>
+
 <section class="pantry-staples">
   <h2>Always on hand</h2>
   <p>Staples you always have on hand are assumed to be available and will not hold a recipe back.</p>
-  <form method="post" action="/pantry/staples">
+  <form method="post" action="/pantry/staples" class="fields">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="staples">Always on hand</label>
     <textarea id="staples" name="staples" rows="5">{{ staples_text }}</textarea>

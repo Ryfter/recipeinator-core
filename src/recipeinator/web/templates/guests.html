@@ -43,7 +43,7 @@
 {% if not check_mode %}
 <section id="add-guest">
   <h2>Add guest</h2>
-  <form method="post" action="/guests/add">
+  <form method="post" action="/guests/add" class="fields">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>
       Name
@@ -81,7 +81,7 @@
     <p>Note: {{ guest.note }}</p>
     {% endif %}
 
-    <form method="post" action="/guests/update">
+    <form method="post" action="/guests/update" class="fields">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="id" value="{{ guest.id }}">
       <label>

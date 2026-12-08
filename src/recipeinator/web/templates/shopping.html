@@ -88,7 +88,7 @@
 
 <section class="shopping-extra-add no-print">
   <h2>Add an item</h2>
-  <form method="post" action="/shopping/extra/add" class="shopping-extra-add-form">
+  <form method="post" action="/shopping/extra/add" class="shopping-extra-add-form fields">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>Item <input type="text" name="name" maxlength="80" required></label>
     <label>Note <input type="text" name="note" maxlength="120"></label>

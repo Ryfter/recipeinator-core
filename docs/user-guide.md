@@ -212,6 +212,11 @@ Open **Suggestions** (`/suggest`) when nobody can decide what to cook.
   right recipe next time.
 - If anything looks broken or confusing, note what you tapped and tell the setup person.
 
+## Use-by dates
+
+On **Pantry**, under **Use these first**, add an item and its date. The soonest is at the top, and anything within three
+days is highlighted. **Find recipes that use what is about to go off** searches your recipes for those items.
+
 ## More screens
 
 ![Recipe info](images/12-recipe-info.png)

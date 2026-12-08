@@ -16,6 +16,7 @@ from recipeinator import auth as auth_mod
 from recipeinator.store import open_store
 
 _FAILURE_LIMIT = 5
+_FAILURE_LIMIT_ALL = 50  # a guesser can fake the address each limit is counted by
 _FAILURE_WINDOW_SECONDS = 15 * 60
 
 
@@ -210,7 +211,8 @@ def register_auth_routes(app: Any, templates: Any, *, db_path: Path | str) -> No
         with open_store(db_path) as store:
             if not auth_mod.password_enabled(store):
                 return RedirectResponse(url="/", status_code=303)
-            if len(_recent_failures(key, now)) >= _FAILURE_LIMIT:
+            everyone = sum(len(_recent_failures(other, now)) for other in list(failures))
+            if len(_recent_failures(key, now)) >= _FAILURE_LIMIT or everyone >= _FAILURE_LIMIT_ALL:
                 return PlainTextResponse(
                     "Too many failed login attempts. Try again later.",
                     status_code=429,

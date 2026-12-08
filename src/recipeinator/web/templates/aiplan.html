@@ -4,7 +4,7 @@
 <h1>Suggest a week with AI</h1>
 <p>Ask for ideas, check them over, and keep the ones you like — nothing is added until you accept a suggestion.</p>
 {% if not providers %}
-<p class="empty-state">No AI provider is set up yet. Add one with <code>[[ai_provider]]</code> in your config file — see <a href="#ai-provider">how to add a provider</a>. Nothing changes in your plan until you accept a suggestion.</p>
+<p class="empty-state">No AI provider is set up yet. <a href="/settings/ai">Add one in Settings</a>, or with <code>[[ai_provider]]</code> in your config file — see <a href="#ai-provider">how to add a provider</a>. Nothing changes in your plan until you accept a suggestion.</p>
 <section id="ai-provider">
 <h2>How to add a provider</h2>
 <p><strong>On your own computer (free, private):</strong> install LM Studio or Ollama, download a model, start its local server, then add an <code>[[ai_provider]]</code> block with <code>base_url</code> (for example <code>http://127.0.0.1:1234/v1</code>) and the exact <code>model</code> name. Roughly: 16 GB of memory runs mid-size models well; 32 GB or more runs the best local ones; 8 GB suits only small models.</p>
@@ -32,7 +32,7 @@
 {% for note in notes %}<li>{{ note }}</li>{% endfor %}
 </ul>
 {% endif %}
-<form method="post" action="/plan/ai">
+<form method="post" action="/plan/ai" class="fields">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <input type="hidden" name="start" value="{{ start_iso }}">
   <label>AI provider

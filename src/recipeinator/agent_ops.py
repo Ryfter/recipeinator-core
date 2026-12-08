@@ -11,7 +11,7 @@ from datetime import date
 from fractions import Fraction
 from typing import Any
 
-from recipeinator import cooksession, guests, invites, mealplan, pantry, shoplist, tossed, trips
+from recipeinator import cooksession, guests, invites, mealplan, pantry, shoplist, tossed, useby, trips
 from recipeinator.shopping import merge_ingredients
 from recipeinator.suggest import pick_random
 
@@ -239,6 +239,18 @@ def list_tossed(store: Any) -> dict[str, Any]:
     }
 
 
+def list_use_by(store: Any) -> dict[str, Any]:
+    return {"items": useby.entries(store)}
+
+
+def set_use_by(store: Any, item: str, day: str) -> dict[str, Any]:
+    try:
+        useby.add(store, item, day)
+    except ValueError as exc:
+        raise OpError(str(exc)) from None
+    return {"items": useby.entries(store)}
+
+
 def suggest_dinner(store: Any, ingredient: str = "") -> dict[str, Any]:
     allowed = None
     if ingredient:
@@ -441,6 +453,8 @@ OPERATIONS: dict[str, tuple[Any, str, str, dict[str, Any]]] = {
     "list_buying_rules": (list_buying_rules, "read", "List buying rules.", _schema()),
     "set_buying_rule": (set_buying_rule, "write", "Set a buying rule.", _schema(("name", "kind"), name=_TEXT, kind=_TEXT, store=_TEXT, every_days={"type": "integer"})),
     "get_pantry": (get_pantry, "read", "What is recorded as on hand.", _schema()),
+    "list_use_by": (list_use_by, "read", "Items with use-by dates, soonest first: what to cook before it goes off.", _schema()),
+    "set_use_by": (set_use_by, "write", "Record when an item should be used by.", _schema(("item", "day"), item=_TEXT, day=_TEXT)),
     "log_tossed": (log_tossed, "write", "Log something thrown out.", _schema(("item",), item=_TEXT, who=_TEXT, reorder={"type": "boolean"}, note=_TEXT)),
     "list_tossed": (list_tossed, "read", "List the tossed-out log.", _schema()),
     "suggest_dinner": (suggest_dinner, "read", "Pick a saved recipe, optionally using an ingredient.", _schema(ingredient=_TEXT)),

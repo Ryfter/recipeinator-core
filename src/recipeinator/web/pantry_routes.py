@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from recipeinator import useby
 from recipeinator.pantry import (
     PantryMatch,
     clean_list,
@@ -119,10 +120,15 @@ def register_pantry_routes(
             )[:50]
 
         groups = _group_matches(matches)
+        with open_store(db_path) as store:
+            use_by = useby.entries(store)
         return templates.TemplateResponse(
             request,
             "pantry.html",
             {
+                "use_by": use_by,
+                "use_first": "\n".join(row["item"] for row in use_by if row["soon"] and row["days_left"] >= 0),
+                "use_by_error": request.query_params.get("use_by_error", ""),
                 "have_text": have_text,
                 "have": have_text,
                 "have_list": have_list,
@@ -170,6 +176,23 @@ def register_pantry_routes(
         stored = "\n".join(cleaned) if cleaned else "-"
         with open_store(db_path) as store:
             _set_setting(store, "pantry_staples", stored)
+        return RedirectResponse(url="/pantry", status_code=303)
+
+    @app.post("/pantry/use-by")
+    async def pantry_use_by(request: Request) -> RedirectResponse:
+        form = await request.form()
+        with open_store(db_path) as store:
+            try:
+                useby.add(store, str(form.get("item") or ""), str(form.get("day") or ""))
+            except ValueError as exc:
+                return RedirectResponse(url="/pantry?" + urlencode({"use_by_error": str(exc)}), status_code=303)
+        return RedirectResponse(url="/pantry", status_code=303)
+
+    @app.post("/pantry/use-by/remove")
+    async def pantry_use_by_remove(request: Request) -> RedirectResponse:
+        form = await request.form()
+        with open_store(db_path) as store:
+            useby.remove(store, str(form.get("item") or ""))
         return RedirectResponse(url="/pantry", status_code=303)
 
     @app.post("/pantry/staples/reset")

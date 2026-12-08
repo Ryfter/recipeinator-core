@@ -7,7 +7,7 @@
 <p class="error">{{ error }}</p>
 {% endif %}
 
-<form method="post" action="/invites">
+<form method="post" action="/invites" class="fields">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <label>Date
     <input type="date" name="date" value="{{ form_day or today }}" required>

@@ -192,3 +192,22 @@
   .settings .ai-model { border-top: 1px solid var(--border); padding: 0.5rem 0; overflow-wrap: anywhere; }
   .settings .ai-model p { margin: 0 0 0.5rem; }
 }
+
+@media screen {
+  /* Data-entry forms: one field under another, so labels stay with their boxes at any width. */
+  form.fields { display: flex; flex-direction: column; align-items: flex-start; gap: 0.35rem; max-width: 30rem; margin: 0.75rem 0 1.25rem; }
+  form.fields > label, form.fields > p, form.fields > div { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; align-self: stretch; }
+  form.fields input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), form.fields select, form.fields textarea {
+    align-self: stretch; box-sizing: border-box; width: 100%; padding: 0.45rem 0.7rem; margin-bottom: 0.4rem;
+  }
+  form.fields > label:has(> input[type="checkbox"]) { flex-direction: row; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+  form.fields br { display: none; }
+  form.fields > button, form.fields > .form-actions { margin-top: 0.4rem; }
+}
+
+@media screen {
+  .use-by-list { list-style: none; padding: 0; max-width: 30rem; }
+  .use-by-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.4rem 0.7rem; border-bottom: 1px dotted var(--border); }
+  .use-by-list li.is-soon { background: var(--needs-bg); color: var(--needs-text); border-radius: 8px; }
+  .use-by-list form { margin: 0; }
+}

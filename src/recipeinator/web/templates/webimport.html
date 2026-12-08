@@ -36,7 +36,7 @@
 {% else %}
 <p>Enter the address of a recipe page to fetch it.</p>
 <p>Nothing is saved until the cook reviews it.</p>
-<form method="post" action="/import/web">
+<form method="post" action="/import/web" class="fields">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <p>
     <label for="url">Web address:</label><br>

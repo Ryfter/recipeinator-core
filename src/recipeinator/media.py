@@ -239,8 +239,9 @@ def _strip_jpeg(data: bytes) -> tuple[bytes, int, int]:
                 post_sos.append(seg_bytes)
                 entropy, pos = _scan_jpeg_entropy(data, pos)
                 post_sos.append(entropy)
-            elif marker == 0xE0:  # APP0 (JFIF)
-                pre_sos.append((marker, seg_bytes))
+            elif marker == 0xE0:  # APP0: keep a bare JFIF header; its thumbnail can show the uncropped picture
+                if payload.startswith(b"JFIF\x00") and len(payload) >= 12:
+                    pre_sos.append((marker, b"\xff\xe0\x00\x10" + payload[:12] + b"\x00\x00"))
             elif marker == 0xE1:  # APP1 (EXIF / XMP)
                 if not seen_exif and payload.startswith(b"Exif\x00\x00"):
                     seen_exif = True
