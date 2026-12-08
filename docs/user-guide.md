@@ -13,11 +13,11 @@ All screenshots use invented sample recipes.
 ![The recipe list: search first, with thumbs, stars, times made and last made. Chili has two versions, shown in brackets.](images/01-recipe-list.png)
 *The recipe list: search first, with thumbs, stars, times made and last made. Chili has two versions, shown in brackets.*
 
-![A recipe page puts the title, ingredients and picture first. Instructions follow. The story sits at the bottom.](images/02-recipe-page.png)
-*A recipe page puts the title, ingredients and picture first. Instructions follow. The story sits at the bottom.*
+![A recipe page puts the title, ingredients and picture first. Instructions sit beside them on a wide screen and below them on a phone. The story is at the bottom.](images/02-recipe-page.png)
+*A recipe page puts the title, ingredients and picture first. Instructions sit beside them on a wide screen and below them on a phone. The story is at the bottom.*
 
-![Everything else lives in the Menu at the top right: Edit, Scale, Print, AI, Rate, Made history, Top 10, Import, Settings. It stays open until you press Close.](images/03-recipe-menu.png)
-*Everything else lives in the Menu at the top right: Edit, Scale, Print, AI, Rate, Made history, Top 10, Import, Settings. It stays open until you press Close.*
+![Everything else lives in the Menu at the top right: Edit, History, Cook mode, Scale, Print, AI, Rate, Made history, Shopping list, Top 10. It stays open until you press Close.](images/03-recipe-menu.png)
+*Everything else lives in the Menu at the top right: Edit, History, Cook mode, Scale, Print, AI, Rate, Made history, Shopping list, Top 10. It stays open until you press Close.*
 
 ![On a phone the same page stacks into one column.](images/10-recipe-phone.png)
 *On a phone the same page stacks into one column.*
@@ -218,10 +218,10 @@ Open **Suggestions** (`/suggest`) when nobody can decide what to cook.
 *Recipe info opens under the picture when you want times, servings or the source.*
 
 ![Import](images/07-import.png)
-*Import: bring in a share zip, or paste the output of an AI tidy-up.*
+*Import: bring in recipe files or a share zip, or paste the output of an AI tidy-up.*
 
 ![AI prompt](images/09-ai-prompt.png)
-*AI prompts: copy a ready-made prompt to paste into your own AI, with your home elevation filled in for altitude changes.*
+*AI prompts: copy a ready-made prompt to paste into your own AI, using your home elevation for altitude changes.*
 
 ![The list on a phone](images/11-list-phone.png)
-*The recipe list on a phone.*
+*The recipe list on a phone shows each title and category.*
