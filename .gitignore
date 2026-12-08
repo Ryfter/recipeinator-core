@@ -1,16 +1,11 @@
-# Local databases and user data
-*.db
-*.sqlite
-*.sqlite3
-/data/
-
-# Python
-__pycache__/
-*.pyc
+# local-only reference material and generated output
+.private/
+output/
 .venv/
-venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
 
-# Local-only reference material and scratch work
-/.private/
-.env
+# local tool output; may contain private recipe text
+.playwright-mcp/
 .DS_Store

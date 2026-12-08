@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "recipeinator"
+version = "0.1.0"
+description = "Self-hosted recipe manager: converts a recipe pile into one known-good Markdown format"
+requires-python = ">=3.12"
+readme = "README.md"
+license = "MIT"
+dependencies = [
+    "markitdown[docx,pdf]>=0.1.9",
+    "httpx>=0.27",
+    "fastapi",
+    "uvicorn",
+    "jinja2",
+    "python-multipart",
+]
+
+[project.scripts]
+recipeinator = "recipeinator.cli:main"
+
+[project.optional-dependencies]
+sheets = ["cryptography>=42"]
+dev = ["pytest>=8", "python-docx", "reportlab", "cryptography>=42"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+recipeinator = ["web/templates/*.html", "web/static/*", "data/*.csv.gz", "data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

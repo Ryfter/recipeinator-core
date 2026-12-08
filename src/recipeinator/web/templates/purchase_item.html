@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}{{ item_name }} — Prices — Recipeinator{% endblock %}
+{% block content %}
+<p><a href="/purchases">Back to Prices</a></p>
+<h1>{{ item_name }}</h1>
+
+{% if purchases %}
+<section>
+  <h2>Summary</h2>
+  <ul>
+    <li>Purchases: {{ purchase_count }}</li>
+    <li>First unit price: {{ first_unit_price }}</li>
+    <li>Latest unit price: {{ latest_unit_price }}</li>
+    <li>Change in percent: {{ change_display }}</li>
+    <li>Lowest unit price: {{ lowest_unit_price }}</li>
+    <li>Highest unit price: {{ highest_unit_price }}</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Purchases</h2>
+  <table>
+    <thead>
+      <tr><th>Date</th><th>Store</th><th>Price</th><th>Quantity</th><th>Size</th><th>Unit price</th><th>Note</th></tr>
+    </thead>
+    <tbody>
+      {% for row in purchases %}
+      <tr>
+        <td>{{ row.purchase.bought_on }}</td>
+        <td>{{ row.store_display }}</td>
+        <td>{{ row.price_display }}</td>
+        <td>{{ row.quantity }}</td>
+        <td>{{ row.size_display or "—" }}</td>
+        <td>{{ row.unit_price_display }}</td>
+        <td>{{ row.note }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Unit price over time</h2>
+  {% if chart_series %}
+  <svg width="{{ chart_width }}" height="{{ chart_height }}" viewBox="0 0 {{ chart_width }} {{ chart_height }}" role="img" aria-labelledby="purchase-chart-title purchase-chart-desc">
+    <title id="purchase-chart-title">{{ chart_title }}</title>
+    <desc id="purchase-chart-desc">{{ chart_desc }}</desc>
+    <line x1="64" y1="28" x2="64" y2="218" stroke="#999999"></line>
+    <line x1="64" y1="218" x2="620" y2="218" stroke="#999999"></line>
+    <text x="60" y="34" text-anchor="end">{{ highest_unit_price }}</text>
+    <text x="60" y="220" text-anchor="end">{{ lowest_unit_price }}</text>
+    <text x="64" y="240">{{ chart_min_date }}</text>
+    <text x="620" y="240" text-anchor="end">{{ chart_max_date }}</text>
+    {% for series in chart_series %}
+    <polyline fill="none" stroke="{{ series.color }}" stroke-width="2"{% if series.dasharray %} stroke-dasharray="{{ series.dasharray }}"{% endif %} points="{{ series.polyline_points }}"></polyline>
+    {% for point in series.points %}
+      {% if series.marker == "circle" %}
+    <circle cx="{{ point.x }}" cy="{{ point.y }}" r="4" fill="{{ series.color }}"><title>{{ series.store }} on {{ point.date_display }}: {{ point.value_display }}</title></circle>
+      {% elif series.marker == "square" %}
+    <rect x="{{ point.marker_x }}" y="{{ point.marker_y }}" width="8" height="8" fill="{{ series.color }}"><title>{{ series.store }} on {{ point.date_display }}: {{ point.value_display }}</title></rect>
+      {% elif series.marker == "triangle" %}
+    <polygon points="{{ point.marker_points }}" fill="{{ series.color }}"><title>{{ series.store }} on {{ point.date_display }}: {{ point.value_display }}</title></polygon>
+      {% else %}
+    <polygon points="{{ point.marker_points }}" fill="{{ series.color }}"><title>{{ series.store }} on {{ point.date_display }}: {{ point.value_display }}</title></polygon>
+      {% endif %}
+    {% endfor %}
+    {% endfor %}
+  </svg>
+  <div class="chart-legend">
+    <h3>Legend</h3>
+    <ul>
+      {% for series in chart_series %}
+      <li><span aria-hidden="true">{{ series.marker_symbol }}</span> {{ series.store }} ({{ series.marker }} markers)</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <p>No chart available yet because there are no unit prices.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Store comparison</h2>
+  {% if store_comparison %}
+  <table>
+    <thead>
+      <tr><th>Store</th><th>Purchases</th><th>Latest unit price</th><th>Average unit price</th></tr>
+    </thead>
+    <tbody>
+      {% for stat in store_comparison %}
+      <tr>
+        <td>{{ stat.store }}{% if stat.is_cheapest %} <span class="badge">Cheapest</span>{% endif %}</td>
+        <td>{{ stat.count }}</td>
+        <td>{{ stat.latest_display }}</td>
+        <td>{{ stat.average_display }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if cheaper_text %}
+  <p>{{ cheapest_store }} is {{ cheaper_percent }} cheaper than {{ next_store }}.</p>
+  {% endif %}
+  {% else %}
+  <p>No store comparison available yet.</p>
+  {% endif %}
+</section>
+{% else %}
+<p class="empty-state">No purchases found for {{ item_name }} yet. Add a purchase first and its price history will appear here.</p>
+{% endif %}
+
+<p><a href="/purchases">Back to Prices</a></p>
+{% endblock %}

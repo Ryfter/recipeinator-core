@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }} — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn" href="/sheet">Back to Sheet sync</a>
+  <a class="btn btn-secondary" href="/">Back to recipes</a>
+</div>
+
+<h1>{{ heading }}</h1>
+
+{% if error %}
+<div class="errors" role="alert">
+  <p>{{ error }}</p>
+</div>
+{% endif %}
+
+{% if push_result is not none %}
+<section class="import-card">
+  <h2>Summary</h2>
+  <ul>
+    <li>Rows written: {{ push_result.written }}</li>
+    <li>Extra rows kept: {{ push_result.preserved }}</li>
+  </ul>
+</section>
+{% endif %}
+
+{% if pull_result is not none %}
+<section class="import-card">
+  <h2>Summary</h2>
+  <ul>
+    <li>Applied: {{ pull_result.applied|length }}</li>
+    <li>Skipped: {{ pull_result.skipped|length }}</li>
+  </ul>
+</section>
+
+{% if pull_result.applied %}
+<section class="import-card">
+  <h2>Applied recipes</h2>
+  <ul>
+    {% for rid in pull_result.applied %}
+    <li><a href="/recipes/{{ rid }}">{{ rid }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if pull_result.skipped %}
+<section class="errors">
+  <h2>Skipped</h2>
+  <ul>
+    {% for rid, reason in pull_result.skipped %}
+    <li><code>{{ rid }}</code>: {{ reason }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

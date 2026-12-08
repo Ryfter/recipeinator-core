@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Export complete — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn" href="/">Back to recipes</a>
+</div>
+
+<h1>Export complete</h1>
+
+{% set ns = namespace(over_limit=false, estimated_size=0, limit_bytes=20971520) %}
+{% if report is defined and report %}
+  {% set ns.over_limit = report.over_limit %}
+  {% set ns.estimated_size = report.estimated_size %}
+  {% set ns.limit_bytes = report.limit_bytes %}
+{% endif %}
+{% if estimated_size is defined and estimated_size %}
+  {% set ns.estimated_size = estimated_size %}
+{% elif size_bytes is defined and size_bytes %}
+  {% set ns.estimated_size = size_bytes %}
+{% endif %}
+{% if limit_bytes is defined and limit_bytes %}
+  {% set ns.limit_bytes = limit_bytes %}
+{% endif %}
+{% if over_limit is defined %}
+  {% set ns.over_limit = over_limit %}
+{% endif %}
+{% if ns.estimated_size > ns.limit_bytes %}
+  {% set ns.over_limit = true %}
+{% endif %}
+
+{% if ns.over_limit %}
+<section class="errors">
+  <h2>Export is over the share size limit</h2>
+  <p>
+    This export is too large to import: <strong>{{ ns.estimated_size }} bytes</strong>
+    exceeds the <strong>{{ ns.limit_bytes }} bytes (20 MiB)</strong> limit.
+    Pictures can push a share zip over the 20 MiB limit.
+  </p>
+  {% if warning is defined and warning %}
+  <p>{{ warning }}</p>
+  {% endif %}
+  <p>Export again without pictures to make a smaller zip that fits under the 20 MiB limit.</p>
+  {% if download_url is defined and download_url %}
+  <p><a class="btn" href="{{ download_url }}">Download export</a></p>
+  {% endif %}
+  <p>
+    <a class="btn" href="/export?include_pictures=0">Export again without pictures</a>
+  </p>
+  <form method="post" action="/export?include_pictures=0">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="include_pictures" value="0">
+    {% if export_ids is defined and export_ids %}
+      {% for export_id in export_ids %}
+    <input type="hidden" name="ids" value="{{ export_id }}">
+      {% endfor %}
+    {% endif %}
+    {% if export_cookbook is defined and export_cookbook %}
+    <input type="hidden" name="cookbook" value="{{ export_cookbook }}">
+    {% endif %}
+    {% if export_public is defined and export_public %}
+    <input type="hidden" name="public" value="1">
+    {% endif %}
+    {% if export_public_pictures is defined and export_public_pictures %}
+    <input type="hidden" name="public_pictures" value="1">
+    {% endif %}
+    <button type="submit">Export again without pictures</button>
+  </form>
+</section>
+{% else %}
+<section class="import-card">
+  <h2>Export ready</h2>
+  <p>
+    Your export is under the 20 MiB share size limit
+    ({{ ns.estimated_size }} bytes; limit {{ ns.limit_bytes }} bytes).
+  </p>
+  {% if download_url is defined and download_url %}
+  <p><a class="btn" href="{{ download_url }}">Download export</a></p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,755 @@
+{% extends "base.html" %}
+{% block title %}Cook: {{ recipe.title }} — Recipeinator{% endblock %}
+{% block content %}
+<style>
+.cook-page { position: relative; max-width: 56rem; margin: 0 auto; }
+.cook-header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; justify-content: space-between; }
+.cook-title { font-size: 2rem; line-height: 1.2; margin: 0.5rem 0; }
+.cook-header-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0.5rem 0 1rem; }
+.cook-page button,
+.cook-page summary,
+.cook-back { min-height: 48px; min-width: 48px; padding: 0.75rem 1rem; font-size: 1rem; cursor: pointer; }
+.cook-back { display: inline-flex; align-items: center; }
+.cook-ingredients-wrap { position: relative; min-height: 48px; margin: 0.5rem 0 1rem; }
+.cook-ingredients { position: absolute; top: 0; right: 0; z-index: 20; max-width: min(32rem, 100%); }
+.cook-ingredients-panel { position: absolute; top: calc(100% + 0.5rem); right: 0; width: min(32rem, 90vw); max-height: 70vh; overflow: auto; background: #fff; color: #111; border: 1px solid #999; border-radius: 0.5rem; padding: 1rem; box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.18); }
+.cook-ingredient-list { list-style: none; margin: 0; padding: 0; }
+.cook-ingredient-group { font-weight: 700; margin: 0.75rem 0 0.25rem; }
+.cook-ingredient { display: flex; gap: 0.75rem; align-items: flex-start; min-height: 48px; padding: 0.5rem 0; font-size: 1.1rem; }
+.cook-ingredient-check { width: 1.5rem; height: 1.5rem; min-width: 1.5rem; min-height: 1.5rem; margin-top: 0.2rem; }
+.cook-steps { margin: 0; padding-left: 1.5rem; }
+.cook-steps li[data-step] { font-size: 1.8rem; line-height: 1.45; margin: 0 0 1.5rem; }
+.cook-step-text { font-size: 1.8rem; line-height: 1.45; }
+.cook-step-group { font-size: 1.2rem; font-weight: 700; line-height: 1.3; margin: 0 0 0.5rem; }
+.cook-step-count { font-size: 1rem; line-height: 1.3; margin: 0 0 0.5rem; }
+.cook-nav { display: flex; gap: 1rem; justify-content: space-between; margin-top: 1rem; }
+.cook-nav-btn { flex: 1; }
+.cook-voice-controls { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.cook-voice { min-height: 48px; }
+.cook-voice-status { margin: 0.5rem 0; }
+.cook-voice-note { margin: 0.5rem 0 1rem; }
+.cook-share-controls { margin-top: 1rem; display: flex; align-items: center; }
+.cook-share { display: flex; gap: 0.5rem; align-items: center; min-height: 48px; font-size: 1.1rem; }
+.cook-timer { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; font-size: 1rem; }
+.cook-timer-time { font-size: 2.5rem; font-weight: 700; line-height: 1; }
+.cook-timer-done { font-weight: 700; font-size: 1.4rem; }
+.cook-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .cook-page *,
+  .cook-page *::before,
+  .cook-page *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media print {
+  .cook-steps li[data-step] { display: block !important; }
+  .cook-nav,
+  .cook-ingredients { display: none !important; }
+}
+</style>
+
+<div class="cook-page" id="cook-page" data-recipe-id="{{ recipe.recipe_id }}">
+  <header class="cook-header">
+    <div>
+      <h1 class="cook-title">{{ recipe.title }}{% if recipe.info.get('Version') %} ({{ recipe.info.get('Version') }}){% endif %}</h1>
+      <p class="cook-header-actions">
+        <a class="cook-back" href="{{ back_url }}">Back to recipe</a>
+        <button type="button" id="cook-close" class="cook-close" data-href="{{ back_url }}">Close</button>
+      </p>
+    </div>
+  </header>
+
+  <div class="cook-ingredients-wrap">
+    <details class="cook-ingredients" id="cook-ingredients">
+      <summary>Ingredients</summary>
+      <div class="cook-ingredients-panel">
+        {% if ingredients %}
+        <ul class="cook-ingredient-list">
+          {% for ingredient in ingredients %}
+          <li>
+            {% if ingredient.label %}<p class="cook-ingredient-group">{{ ingredient.label }}</p>{% endif %}
+            <label class="cook-ingredient">
+              <input type="checkbox" class="cook-ingredient-check" data-ingredient-index="{{ ingredient.index }}">
+              <span>{{ ingredient.text }}</span>
+            </label>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>No ingredients.</p>
+        {% endif %}
+      </div>
+    </details>
+  </div>
+
+  {% if steps %}
+  <p id="cook-step-counter" class="cook-visually-hidden" aria-live="polite">Step 1 of {{ steps|length }}</p>
+  <ol class="cook-steps" id="cook-steps">
+    {% for step in steps %}
+    <li data-step>
+      {% if step.label %}<p class="cook-step-group">{{ step.label }}</p>{% endif %}
+      <p class="cook-step-count">Step {{ step.number }} of {{ steps|length }}</p>
+      <div class="cook-step-text">{{ step.text }}</div>
+      {% for timer in step.timers %}
+      <div class="cook-timer">
+        <button type="button" class="cook-timer-start" data-seconds="{{ timer.seconds }}" data-label="{{ timer.label }}">Start timer: {{ timer.label }}</button>
+        <span class="cook-timer-running" hidden>
+          <span class="cook-timer-time">{{ timer.display }}</span>
+          <button type="button" class="cook-timer-pause">Pause</button>
+          <button type="button" class="cook-timer-reset">Reset</button>
+          <span class="cook-timer-done" hidden>Time is up</span>
+        </span>
+      </div>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+  <nav class="cook-nav" aria-label="Cook steps">
+    <button type="button" id="cook-prev" class="cook-nav-btn">Previous</button>
+    <button type="button" id="cook-next" class="cook-nav-btn">Next</button>
+  </nav>
+  <div class="cook-voice-controls">
+    <button type="button" id="cook-voice" class="cook-voice" aria-pressed="false">Hands-free: off</button>
+  </div>
+  <p id="cook-voice-status" class="cook-voice-status" aria-live="polite"></p>
+  <p class="cook-voice-note">Say: next, back, repeat, start timer. Voice uses your browser's speech service; some browsers send the audio to their maker.</p>
+  <div class="cook-share-controls">
+    <label class="cook-share">
+      <input type="checkbox" id="cook-share">
+      Share my place
+    </label>
+    <a href="/hud">Glasses and big-screen view</a>
+  </div>
+  {% else %}
+  <p class="cook-empty">No steps for this recipe.</p>
+  {% endif %}
+</div>
+
+<script src="/static/voice-commands.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var page = document.getElementById("cook-page");
+  var steps = page ? page.querySelectorAll("[data-step]") : [];
+  var current = 0;
+  var counter = document.getElementById("cook-step-counter");
+  var prevButton = document.getElementById("cook-prev");
+  var nextButton = document.getElementById("cook-next");
+
+  var shareCheckbox = document.getElementById("cook-share");
+  var shareRecipeId = "{{ recipe_id }}";
+  var shareCsrfToken = "{{ csrf_token }}";
+  var shareStorageKey = "cook-share-my-place";
+  var lastSeenVersion = 0;
+  var applyingRemoteStep = false;
+  var sharePollTimer = null;
+
+  function postSharedStep() {
+    if (!shareCheckbox || !shareCheckbox.checked || !steps.length) {
+      return;
+    }
+    try {
+      var body = new URLSearchParams();
+      body.append("csrf_token", shareCsrfToken);
+      body.append("recipe_id", shareRecipeId);
+      body.append("step", String(current));
+      fetch("/cook-session", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: body.toString()
+      }).then(function (response) {
+        return response.json();
+      }).then(function (data) {
+        if (data && data.session && typeof data.session.version === "number") {
+          lastSeenVersion = data.session.version;
+        }
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function shareStepChange() {
+    if (applyingRemoteStep) {
+      return;
+    }
+    postSharedStep();
+  }
+
+  function pollSharedStep() {
+    if (!shareCheckbox || !shareCheckbox.checked) {
+      return;
+    }
+    try {
+      fetch("/cook-session").then(function (response) {
+        return response.json();
+      }).then(function (data) {
+        var shared = data ? data.session : null;
+        if (!shared || shared.recipe_id !== shareRecipeId) {
+          return;
+        }
+        if (typeof shared.version !== "number" || shared.version <= lastSeenVersion) {
+          return;
+        }
+        if (typeof shared.step !== "number") {
+          return;
+        }
+        lastSeenVersion = shared.version;
+        applyingRemoteStep = true;
+        showStep(shared.step);
+        applyingRemoteStep = false;
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function startSharePolling() {
+    if (sharePollTimer === null) {
+      sharePollTimer = window.setInterval(pollSharedStep, 3000);
+    }
+  }
+
+  function stopSharePolling() {
+    if (sharePollTimer !== null) {
+      window.clearInterval(sharePollTimer);
+      sharePollTimer = null;
+    }
+  }
+
+  function setShareChecked(checked) {
+    if (shareCheckbox) {
+      shareCheckbox.checked = !!checked;
+    }
+    try {
+      window.localStorage.setItem(shareStorageKey, checked ? "true" : "false");
+    } catch (e) {}
+  }
+
+  function loadShareChecked() {
+    try {
+      var saved = window.localStorage.getItem(shareStorageKey);
+      return saved === "true" || saved === "1";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function showStep(index) {
+    if (!steps.length) {
+      return;
+    }
+    if (index < 0) {
+      index = 0;
+    }
+    if (index > steps.length - 1) {
+      index = steps.length - 1;
+    }
+    current = index;
+    for (var i = 0; i < steps.length; i++) {
+      var isCurrent = i === current;
+      steps[i].hidden = !isCurrent;
+      if (isCurrent) {
+        steps[i].setAttribute("aria-current", "step");
+      } else {
+        steps[i].removeAttribute("aria-current");
+      }
+    }
+    if (counter) {
+      counter.textContent = "Step " + (current + 1) + " of " + steps.length;
+    }
+    if (prevButton) {
+      prevButton.disabled = current === 0;
+    }
+    if (nextButton) {
+      nextButton.disabled = current === steps.length - 1;
+    }
+    shareStepChange();
+  }
+
+  if (prevButton) {
+    prevButton.addEventListener("click", function () {
+      showStep(current - 1);
+    });
+  }
+  if (nextButton) {
+    nextButton.addEventListener("click", function () {
+      showStep(current + 1);
+    });
+  }
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowLeft" || event.key === "Left" || event.key === "PageUp") {
+      showStep(current - 1);
+    } else if (event.key === "ArrowRight" || event.key === "Right" || event.key === "PageDown") {
+      showStep(current + 1);
+    }
+  });
+  if (shareCheckbox) {
+    shareCheckbox.addEventListener("change", function () {
+      setShareChecked(shareCheckbox.checked);
+      if (shareCheckbox.checked) {
+        startSharePolling();
+        postSharedStep();
+      } else {
+        stopSharePolling();
+      }
+    });
+  }
+  showStep(0);
+  if (shareCheckbox && loadShareChecked()) {
+    shareCheckbox.checked = true;
+    pollSharedStep();
+    startSharePolling();
+  }
+
+  var closeButton = document.getElementById("cook-close");
+  if (closeButton) {
+    closeButton.addEventListener("click", function () {
+      window.location.href = closeButton.getAttribute("data-href") || "/";
+    });
+  }
+
+  var recipeId = "{{ recipe.recipe_id }}";
+  var storageKey = "cook-ingredients-" + recipeId;
+  var checks = document.querySelectorAll(".cook-ingredient-check");
+
+  function loadIngredientChecks() {
+    try {
+      var raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) {
+        return;
+      }
+      var saved = JSON.parse(raw);
+      for (var i = 0; i < checks.length; i++) {
+        var key = checks[i].getAttribute("data-ingredient-index") || String(i);
+        if (Object.prototype.hasOwnProperty.call(saved, key)) {
+          checks[i].checked = !!saved[key];
+        }
+      }
+    } catch (e) {}
+  }
+
+  function saveIngredientChecks() {
+    try {
+      var state = {};
+      for (var i = 0; i < checks.length; i++) {
+        var key = checks[i].getAttribute("data-ingredient-index") || String(i);
+        state[key] = checks[i].checked;
+      }
+      window.sessionStorage.setItem(storageKey, JSON.stringify(state));
+    } catch (e) {}
+  }
+
+  loadIngredientChecks();
+  for (var c = 0; c < checks.length; c++) {
+    checks[c].addEventListener("change", saveIngredientChecks);
+  }
+
+  function requestWakeLock() {
+    try {
+      if (navigator.wakeLock) {
+        navigator.wakeLock.request('screen').catch(function () {});
+      }
+    } catch (e) {}
+  }
+  requestWakeLock();
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" || !document.hidden) {
+      requestWakeLock();
+    }
+  });
+
+  function beep() {
+    try {
+      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        return;
+      }
+      var ctx = new AudioContextClass();
+      var oscillator = ctx.createOscillator();
+      var gain = ctx.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = 880;
+      gain.gain.value = 0.15;
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start();
+      oscillator.stop(ctx.currentTime + 0.3);
+    } catch (e) {}
+  }
+
+  function setupTimer(startButton) {
+    var container = startButton.parentNode;
+    if (!container) {
+      return;
+    }
+    var runningEl = container.querySelector(".cook-timer-running");
+    var timeEl = container.querySelector(".cook-timer-time");
+    var pauseButton = container.querySelector(".cook-timer-pause");
+    var resetButton = container.querySelector(".cook-timer-reset");
+    var doneEl = container.querySelector(".cook-timer-done");
+    if (!runningEl || !timeEl) {
+      return;
+    }
+
+    var totalSeconds = parseInt(startButton.getAttribute("data-seconds") || "0", 10);
+    if (isNaN(totalSeconds) || totalSeconds < 0) {
+      totalSeconds = 0;
+    }
+    var remainingMs = totalSeconds * 1000;
+    var endAt = 0;
+    var running = false;
+    var paused = false;
+    var finished = false;
+    var intervalId = null;
+
+    function pad(n) {
+      return n < 10 ? "0" + n : "" + n;
+    }
+    function format(ms) {
+      var total = Math.max(0, Math.ceil(ms / 1000));
+      var hours = Math.floor(total / 3600);
+      var minutes = Math.floor((total % 3600) / 60);
+      var seconds = total % 60;
+      if (hours > 0) {
+        return hours + ":" + pad(minutes) + ":" + pad(seconds);
+      }
+      return pad(minutes) + ":" + pad(seconds);
+    }
+    function render() {
+      timeEl.textContent = format(remainingMs);
+      if (doneEl) {
+        doneEl.hidden = !finished;
+      }
+    }
+    function stopInterval() {
+      if (intervalId !== null) {
+        window.clearInterval(intervalId);
+        intervalId = null;
+      }
+    }
+    function finish() {
+      running = false;
+      paused = false;
+      finished = true;
+      remainingMs = 0;
+      stopInterval();
+      if (pauseButton) {
+        pauseButton.textContent = "Pause";
+      }
+      render();
+      if (doneEl) {
+        doneEl.textContent = "Time is up";
+        doneEl.hidden = false;
+      }
+      beep();
+    }
+    function update() {
+      if (!running) {
+        return;
+      }
+      remainingMs = endAt - Date.now();
+      if (remainingMs <= 0) {
+        remainingMs = 0;
+        finish();
+        return;
+      }
+      render();
+    }
+    function startInterval() {
+      stopInterval();
+      intervalId = window.setInterval(update, 200);
+    }
+
+    startButton.addEventListener("click", function () {
+      finished = false;
+      paused = false;
+      remainingMs = totalSeconds * 1000;
+      if (doneEl) {
+        doneEl.hidden = true;
+      }
+      runningEl.hidden = false;
+      startButton.hidden = true;
+      if (pauseButton) {
+        pauseButton.textContent = "Pause";
+      }
+      if (remainingMs <= 0) {
+        finish();
+        return;
+      }
+      endAt = Date.now() + remainingMs;
+      running = true;
+      render();
+      startInterval();
+    });
+
+    if (pauseButton) {
+      pauseButton.addEventListener("click", function () {
+        if (running) {
+          remainingMs = Math.max(0, endAt - Date.now());
+          running = false;
+          paused = true;
+          stopInterval();
+          pauseButton.textContent = "Resume";
+          render();
+        } else if (paused && !finished) {
+          endAt = Date.now() + remainingMs;
+          running = true;
+          paused = false;
+          pauseButton.textContent = "Pause";
+          render();
+          startInterval();
+        }
+      });
+    }
+
+    if (resetButton) {
+      resetButton.addEventListener("click", function () {
+        running = false;
+        paused = false;
+        finished = false;
+        stopInterval();
+        remainingMs = totalSeconds * 1000;
+        runningEl.hidden = true;
+        startButton.hidden = false;
+        if (pauseButton) {
+          pauseButton.textContent = "Pause";
+        }
+        if (doneEl) {
+          doneEl.hidden = true;
+        }
+        render();
+      });
+    }
+    render();
+  }
+
+  var timerStarts = document.querySelectorAll(".cook-timer-start");
+  for (var t = 0; t < timerStarts.length; t++) {
+    setupTimer(timerStarts[t]);
+  }
+
+  var voiceButton = document.getElementById("cook-voice");
+  var voiceStatus = document.getElementById("cook-voice-status");
+  var SpeechRecognitionClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recognition = null;
+  var voiceListening = false;
+  var voiceRestartTimes = [];
+  var voiceRestartTimer = null;
+
+  function setVoiceStatus(message) {
+    if (voiceStatus) {
+      voiceStatus.textContent = message;
+    }
+  }
+
+  function setVoiceButtonOn() {
+    if (voiceButton) {
+      voiceButton.textContent = "Hands-free: on (listening)";
+      voiceButton.setAttribute("aria-pressed", "true");
+    }
+  }
+
+  function setVoiceButtonOff() {
+    if (voiceButton) {
+      voiceButton.textContent = "Hands-free: off";
+      voiceButton.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  function currentStepElement() {
+    return steps && steps[current] ? steps[current] : null;
+  }
+
+  function startFirstTimer() {
+    var stepEl = currentStepElement();
+    if (!stepEl) {
+      return;
+    }
+    var startButtons = stepEl.querySelectorAll(".cook-timer-start");
+    for (var i = 0; i < startButtons.length; i++) {
+      if (startButtons[i] && !startButtons[i].hidden) {
+        startButtons[i].click();
+        return;
+      }
+    }
+  }
+
+  function pauseRunningTimers() {
+    var stepEl = currentStepElement();
+    if (!stepEl) {
+      return;
+    }
+    var pauseButtons = stepEl.querySelectorAll(".cook-timer-pause");
+    for (var i = 0; i < pauseButtons.length; i++) {
+      var pauseButton = pauseButtons[i];
+      if (!pauseButton || pauseButton.textContent !== "Pause") {
+        continue;
+      }
+      var container = pauseButton.parentNode;
+      var runningEl = container ? container.querySelector(".cook-timer-running") : null;
+      if (runningEl && !runningEl.hidden) {
+        pauseButton.click();
+      }
+    }
+  }
+
+  function repeatCurrentStep() {
+    try {
+      if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance === "undefined") {
+        return;
+      }
+      var stepEl = currentStepElement();
+      if (!stepEl) {
+        return;
+      }
+      var textEl = stepEl.querySelector(".cook-step-text");
+      var text = textEl ? textEl.textContent : stepEl.textContent;
+      text = text ? text.replace(/^\s+|\s+$/g, "") : "";
+      if (!text) {
+        return;
+      }
+      if (window.speechSynthesis.cancel) {
+        window.speechSynthesis.cancel();
+      }
+      var utterance = new window.SpeechSynthesisUtterance(text);
+      window.speechSynthesis.speak(utterance);
+    } catch (e) {}
+  }
+
+  function handleVoiceTranscript(transcript) {
+    var heard = typeof transcript === "string" ? transcript.replace(/^\s+|\s+$/g, "") : "";
+    setVoiceStatus('Heard: "' + heard + '"');
+    var matcher = window.matchCommand;
+    if (typeof matcher !== "function") {
+      return;
+    }
+    var command = matcher(heard);
+    if (command === "next") {
+      showStep(current + 1);
+    } else if (command === "back") {
+      showStep(current - 1);
+    } else if (command === "repeat") {
+      repeatCurrentStep();
+    } else if (command === "timer") {
+      startFirstTimer();
+    } else if (command === "stop-timer") {
+      pauseRunningTimers();
+    }
+  }
+
+  function clearVoiceRestartTimer() {
+    if (voiceRestartTimer !== null) {
+      window.clearTimeout(voiceRestartTimer);
+      voiceRestartTimer = null;
+    }
+  }
+
+  function stopVoiceListening(statusMessage) {
+    voiceListening = false;
+    clearVoiceRestartTimer();
+    if (recognition) {
+      try {
+        recognition.stop();
+      } catch (e) {}
+    }
+    setVoiceButtonOff();
+    if (statusMessage) {
+      setVoiceStatus(statusMessage);
+    }
+  }
+
+  function startVoiceListening() {
+    if (!SpeechRecognitionClass || !voiceButton) {
+      return;
+    }
+    if (window.isSecureContext === false) {
+      voiceButton.disabled = true;
+      setVoiceStatus("Voice needs a secure (https) address.");
+      return;
+    }
+    try {
+      if (!recognition) {
+        recognition = new SpeechRecognitionClass();
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.lang = document.documentElement.lang || "en-US";
+        recognition.onresult = function (event) {
+          try {
+            var results = event.results;
+            var startIndex = event.resultIndex || 0;
+            for (var i = startIndex; i < results.length; i++) {
+              var result = results[i];
+              if (!result || !result.isFinal) {
+                continue;
+              }
+              var transcript = result[0] ? result[0].transcript : "";
+              handleVoiceTranscript(transcript);
+            }
+          } catch (e) {}
+        };
+        recognition.onend = function () {
+          if (!voiceListening) {
+            return;
+          }
+          var now = Date.now();
+          var cutoff = now - 10000;
+          var recent = [];
+          for (var i = 0; i < voiceRestartTimes.length; i++) {
+            if (voiceRestartTimes[i] >= cutoff) {
+              recent.push(voiceRestartTimes[i]);
+            }
+          }
+          voiceRestartTimes = recent;
+          if (voiceRestartTimes.length >= 5) {
+            voiceListening = false;
+            clearVoiceRestartTimer();
+            setVoiceButtonOff();
+            setVoiceStatus("Hands-free stopped: too many restarts in 10 seconds. Turn it on again to resume.");
+            return;
+          }
+          voiceRestartTimes.push(now);
+          clearVoiceRestartTimer();
+          voiceRestartTimer = window.setTimeout(function () {
+            voiceRestartTimer = null;
+            if (!voiceListening || !recognition) {
+              return;
+            }
+            try {
+              recognition.start();
+            } catch (e) {}
+          }, 250);
+        };
+      }
+      voiceListening = true;
+      voiceRestartTimes = [];
+      setVoiceButtonOn();
+      setVoiceStatus("Listening. Say next, back, repeat, or start timer.");
+      recognition.start();
+    } catch (e) {
+      voiceListening = false;
+      setVoiceButtonOff();
+    }
+  }
+
+  if (voiceButton && !SpeechRecognitionClass) {
+    voiceButton.disabled = true;
+    setVoiceStatus("Voice is not supported in this browser.");
+  } else if (voiceButton && window.isSecureContext === false) {
+    voiceButton.disabled = true;
+    setVoiceStatus("Voice needs a secure (https) address.");
+  }
+
+  if (voiceButton) {
+    voiceButton.addEventListener("click", function () {
+      if (voiceListening) {
+        stopVoiceListening("Hands-free: off.");
+      } else {
+        startVoiceListening();
+      }
+    });
+  }
+
+  window.addEventListener("pagehide", function () {
+    if (voiceListening) {
+      stopVoiceListening("Hands-free: off.");
+    }
+  });
+})();
+</script>
+{% endblock %}

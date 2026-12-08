@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Add from a photo or barcode — Recipeinator{% endblock %}
+{% block content %}
+<h1>Add from a photo or barcode</h1>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% if errors %}<ul class="errors">{% for item in errors %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+{% if notes %}<ul class="notes">{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+{% if mode == "review" %}
+<h2>Review purchases</h2>
+<form method="post" action="/purchases/capture/save">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <div><label for="review-store">Store</label><input id="review-store" name="store" type="text" value="{{ store }}"></div>
+  <div><label for="review-date">Date</label><input id="review-date" name="bought_on" type="date" value="{{ bought_on }}"></div>
+  <input type="hidden" name="rows" value="{{ rows|length }}">
+  {% for row in rows %}
+  <fieldset>
+    <label><input id="keep-{{ loop.index0 }}" name="keep-{{ loop.index0 }}" type="checkbox" value="1" checked> Keep</label>
+    <div><label>Item <input id="item-{{ loop.index0 }}" name="item-{{ loop.index0 }}" type="text" value="{{ row.item }}"></label></div>
+    <div><label>Price <input id="price-{{ loop.index0 }}" name="price-{{ loop.index0 }}" type="number" step="0.01" min="0" inputmode="decimal" value="{{ row.price }}"></label></div>
+    <div><label>Quantity <input id="quantity-{{ loop.index0 }}" name="quantity-{{ loop.index0 }}" type="number" step="any" min="0" value="{{ row.quantity }}"></label></div>
+    <div><label>Size amount <input id="size_amount-{{ loop.index0 }}" name="size_amount-{{ loop.index0 }}" type="number" step="any" min="0" value="{{ row.size_amount }}"></label></div>
+    <div><label>Size unit <input id="size_unit-{{ loop.index0 }}" name="size_unit-{{ loop.index0 }}" type="text" value="{{ row.size_unit }}"></label></div>
+    <div><label>UPC <input id="upc-{{ loop.index0 }}" name="upc-{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.upc }}"></label></div>
+  </fieldset>
+  {% endfor %}
+  <button type="submit">Save purchases</button>
+</form>
+{% else %}
+{% if providers %}
+<section>
+  <h2>From a photo</h2>
+  <form method="post" action="/purchases/capture" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div><label for="capture-photo">Photo</label><input id="capture-photo" name="photo" type="file" accept="image/*" capture="environment" required></div>
+    <div><label for="capture-provider">Provider</label>
+      <select id="capture-provider" name="provider">
+        {% for provider in providers %}<option value="{{ provider.id }}"{% if provider.selected %} selected{% endif %}>{{ provider.label }} {{ provider.suffix }}</option>{% endfor %}
+      </select>
+    </div>
+    {% if warning %}
+    <p class="warning" role="alert">{{ warning }}</p>
+    <p>Choose the photo again and tick the confirmation box.</p>
+    <label><input type="checkbox" name="confirm_cloud" value="1"> Send the photo to {{ warning_host }}</label>
+    <label><input type="checkbox" name="remember" value="1"> Remember this host</label>
+    {% endif %}
+    <button type="submit">Read photo</button>
+  </form>
+</section>
+{% else %}
+<p>A vision-capable model must be added to read receipt photos ([[ai_provider]]).</p>
+{% endif %}
+<section>
+  <h2>From a barcode</h2>
+  <p>Only the barcode number is sent to Open Food Facts.</p>
+  <form method="post" action="/purchases/barcode">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div><label for="barcode-code">Barcode</label><input id="barcode-code" name="code" type="text" inputmode="numeric" required></div>
+    <button type="submit">Look up barcode</button>
+  </form>
+  <form method="post" action="/purchases/barcode/setting">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label><input type="checkbox" name="enabled" value="1"{% if barcode_lookup_enabled %} checked{% endif %}> Use Open Food Facts lookup</label>
+    <button type="submit">Save barcode lookup setting</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

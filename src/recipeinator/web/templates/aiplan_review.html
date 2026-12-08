@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Review AI suggestions — Recipeinator{% endblock %}
+{% block content %}
+<h1>Review AI suggestions</h1>
+<p>Tick the dinners you want, then accept them — nothing is added until you accept a suggestion.</p>
+{% if notes %}
+<ul class="notes">
+{% for note in notes %}<li>{{ note }}</li>{% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="/plan/ai/accept">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="start" value="{{ start_iso }}">
+  <input type="hidden" name="use_selected" value="1">
+  <ul class="proposal-list">
+    {% for proposal in proposals %}
+    <li>
+      <label><input type="checkbox" name="selected" value="{{ proposal.value }}" checked> {{ proposal.day_label }}</label>
+      <a href="/recipes/{{ proposal.recipe_id }}">{{ proposal.title }}</a>
+      {% if proposal.reason %}<span class="reason">{{ proposal.reason }}</span>{% endif %}
+      <input type="hidden" name="proposals" value="{{ proposal.value }}">
+    </li>
+    {% endfor %}
+  </ul>
+  <button type="submit">Add selected to the plan</button>
+</form>
+<p><a href="/plan/ai?start={{ start_iso }}">Try again</a></p>
+{% endblock %}

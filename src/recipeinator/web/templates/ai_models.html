@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}AI models — Recipeinator{% endblock %}
+{% block content %}
+<div class="settings">
+<p><a href="/settings">Back to settings</a></p>
+<h1>AI models</h1>
+
+{% if locked %}
+<p class="form-error" role="alert">{{ locked }}</p>
+{% else %}
+{% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+{% if result %}<p role="status"><strong>{{ result }}</strong></p>{% endif %}
+
+<section>
+  <h2>Your models</h2>
+  {% for m in models %}
+  <div class="ai-model">
+    <p><strong>{{ m.label }}</strong> ({{ m.where }})<br>
+      {{ m.model }} at {{ m.address }}{% if m.has_key %}. Uses a key{% endif %}{% if not m.editable %}. Set in config.toml{% endif %}</p>
+    <form method="post" action="/settings/ai/{{ m.id }}/test">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-secondary">Test</button>
+      {% if m.editable %}<button type="submit" class="btn-secondary" formaction="/settings/ai/{{ m.id }}/remove">Remove</button>{% endif %}
+    </form>
+  </div>
+  {% else %}
+  <p>None yet. Add one below.</p>
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Add a model</h2>
+  <p>Works with a model on your own computer or an online service that speaks the OpenAI format.
+    The Ask page only uses models on your computer or network.</p>
+  <form method="post" action="/settings/ai" class="ai-add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Address
+      <input type="url" name="base_url" required list="ai-addresses" placeholder="http://127.0.0.1:1234/v1">
+    </label>
+    <datalist id="ai-addresses">
+      <option value="http://127.0.0.1:1234/v1">LM Studio on this computer</option>
+      <option value="http://127.0.0.1:11434/v1">Ollama on this computer</option>
+      <option value="https://openrouter.ai/api/v1">OpenRouter</option>
+      <option value="https://api.openai.com/v1">OpenAI</option>
+      <option value="https://api.anthropic.com/v1">Anthropic</option>
+    </datalist>
+    <p class="hint">LM Studio: http://127.0.0.1:1234/v1. Ollama: http://127.0.0.1:11434/v1. These mean the computer running Recipeinator.</p>
+    <label>Model name
+      <input type="text" name="model" required placeholder="As the server lists it">
+    </label>
+    <label>API key (leave empty for a local model)
+      <input type="password" name="key" autocomplete="off">
+    </label>
+    <label>Short name (optional)
+      <input type="text" name="name" maxlength="40">
+    </label>
+    <button type="submit">Add and test</button>
+  </form>
+</section>
+{% endif %}
+</div>
+{% endblock %}

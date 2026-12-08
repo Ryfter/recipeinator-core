@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Same-name recipes — Recipeinator{% endblock %}
+{% block content %}
+<h1>Same-name recipes</h1>
+<p>
+  These recipes have the same title and do not yet have different Versions.
+  Add a Version to tell them apart. Nothing is merged or deleted here, and
+  nothing changes until you save a recipe.
+</p>
+
+{% if form_error %}
+<p class="form-error" role="alert">{{ form_error }}</p>
+{% endif %}
+
+{% if groups %}
+{% for group in groups %}
+<section class="same-name-group">
+  <h2>{{ group.title }}</h2>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;">
+    {% for entry in group.recipes %}
+    <article class="import-card">
+      <h3><a href="/recipes/{{ entry.recipe_id }}">{{ entry.display_title }}</a></h3>
+      <p><strong>Shared by:</strong> {{ entry.shared_by or "—" }}</p>
+      <p>
+        <strong>Source:</strong>
+        {% if entry.source %}
+          {% if entry.source_href %}<a href="{{ entry.source_href }}" rel="noopener noreferrer" target="_blank">{{ entry.source }}</a>{% else %}{{ entry.source }}{% endif %}
+        {% else %}—{% endif %}
+      </p>
+      <p><strong>Category:</strong> {{ entry.category or "—" }}</p>
+      <h4>First ingredients</h4>
+      <ul>
+        {% for ingredient in entry.ingredients %}
+        <li>{{ ingredient }}</li>
+        {% endfor %}
+      </ul>
+      <form method="post" action="/same-name/{{ entry.recipe_id }}/version">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>
+          Version
+          <input type="text" name="version" value="{{ entry.suggested_version }}" maxlength="60">
+        </label>
+        <button type="submit">Save</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% else %}
+<p class="empty-state">No same-name recipes need a Version.</p>
+{% endif %}
+
+<p><a href="/">Back to recipes</a></p>
+{% endblock %}

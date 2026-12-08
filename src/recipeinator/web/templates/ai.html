@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block title %}AI for {{ recipe.title }} — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}">Back to recipe</a>
+  <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/prompt">AI prompts</a>
+</div>
+
+<h1>Send to an AI provider: {{ recipe.title }}</h1>
+
+{% if missing_message %}
+<div class="notice" role="status">{{ missing_message }}</div>
+{% endif %}
+
+{% if prompt %}
+<section class="ai-confirm">
+  <h2>Confirm where this recipe will be sent</h2>
+  {% for provider in selected_providers %}
+  <p>{{ provider.label }} will be sent to {{ provider.host }} ({{ provider.kind_phrase }}).</p>
+  <p>Model: {{ provider.model }}<br>Host: {{ provider.host }}</p>
+  {% if provider.api_key_env and not provider.api_key_env_is_set %}
+  <p class="notice">The environment variable {{ provider.api_key_env }} is not set, so nothing will be sent to {{ provider.label }}.</p>
+  {% endif %}
+  {% endfor %}
+  {% if elevation_note %}
+  <p class="notice">{{ elevation_note }}</p>
+  {% endif %}
+  {% if prompt.redactions > 0 %}
+  <p class="notice">{{ prompt.redactions }} name mention{% if prompt.redactions == 1 %} was{% else %}s were{% endif %} replaced with [name].</p>
+  {% endif %}
+  <h2>Prompt that will be sent</h2>
+  <pre>{{ prompt.text }}</pre>
+  <form method="post" action="/recipes/{{ recipe.recipe_id }}/ai/run">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="method" value="{{ method }}">
+    <input type="hidden" name="thickness" value="{{ thickness }}">
+    <input type="hidden" name="protein" value="{{ protein or '' }}">
+    <input type="hidden" name="recommend" value="{% if recommend %}1{% endif %}">
+    <input type="hidden" name="scale" value="{{ scale }}">
+    <input type="hidden" name="servings" value="{{ servings }}">
+    <input type="hidden" name="elevation" value="{{ elevation }}">
+    {% for provider in selected_providers %}
+    <input type="hidden" name="provider" value="{{ provider.id }}">
+    <input type="hidden" name="confirm_host" value="{{ provider.host }}">
+    {% endfor %}
+    <button type="submit">{{ submit_label }}</button>
+  </form>
+</section>
+{% else %}
+<p>Choose what to ask an AI provider to do, then review the exact prompt and destination before anything is sent.</p>
+<form method="get" action="/recipes/{{ recipe.recipe_id }}/ai">
+  <label>
+    Prompt kind
+    <select name="kind">
+      <option value="">Choose a kind...</option>
+      <option value="convert" {% if kind == 'convert' %}selected{% endif %}>Convert cooking method</option>
+      <option value="smart-scale" {% if kind == 'smart-scale' %}selected{% endif %}>Smart scale</option>
+      <option value="altitude" {% if kind == 'altitude' %}selected{% endif %}>Altitude adjustment</option>
+    </select>
+  </label>
+
+  <label>
+    Cooking method
+    <select name="method">
+      <option value="">Choose a method...</option>
+      {% for key, label in methods.items() %}
+      <option value="{{ key }}" {% if method == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label class="checkbox-label">
+    <input type="checkbox" name="recommend" value="1" {% if recommend %}checked{% endif %}>
+    Ask for method recommendation
+  </label>
+
+  <label>
+    Cut thickness (inches, for sous vide)
+    <input type="text" name="thickness" value="{{ thickness }}" placeholder="e.g. 1.5">
+  </label>
+
+  <label>
+    Main protein (for sous vide)
+    <select name="protein">
+      <option value="">Choose...</option>
+      {% for key, label in proteins.items() %}
+      <option value="{{ key }}" {% if protein == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>
+    Scale factor
+    <input type="text" name="scale" value="{{ scale }}" placeholder="e.g. 2, 1/2">
+  </label>
+
+  <label>
+    Target servings
+    <input type="text" name="servings" value="{{ servings }}" placeholder="{{ original_servings or '' }}">
+  </label>
+
+  <label>
+    Elevation (feet)
+    <input type="text" name="elevation" value="{{ elevation }}" placeholder="e.g. 5280">
+  </label>
+
+  <fieldset>
+    <legend>AI providers</legend>
+    {% for provider in provider_choices %}
+    <label class="checkbox-label">
+      <input type="checkbox" name="provider" value="{{ provider.id }}" {% if provider.selected %}checked{% endif %}>
+      {{ provider.label }} — {{ provider.host }} ({{ provider.kind_phrase }})
+    </label>
+    {% endfor %}
+  </fieldset>
+
+  <div class="filter-actions">
+    <button type="submit">Review prompt</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

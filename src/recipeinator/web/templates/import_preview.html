@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}{% if tidy_preview %}Preview AI-tidied import{% else %}Preview import{% endif %} — Recipeinator{% endblock %}
+{% block content %}
+{% if tidy_preview %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/import">Cancel</a>
+</div>
+
+<h1>Preview AI-tidied import</h1>
+<p class="notice">
+  Nothing has been saved. Confirm only after checking the exact Markdown and differences below.
+</p>
+
+<section class="import-card">
+  <h2>{{ recipe.title }}</h2>
+  <h3>Previewed Markdown</h3>
+  <textarea class="md-editor" readonly rows="24">{{ markdown }}</textarea>
+
+  <h3>Differences from source text</h3>
+  <pre>{{ diff }}</pre>
+</section>
+
+<form method="post" action="/import/tidy/confirm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <div class="form-actions">
+    <button type="submit">Confirm and save</button>
+    <a class="btn btn-secondary" href="/import">Cancel</a>
+  </div>
+</form>
+{% else %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/import">Upload a different zip</a>
+  <a class="btn btn-secondary" href="/">Back to recipes</a>
+</div>
+
+<h1>Preview import</h1>
+<p class="count">
+  {% if bundle.public %}Public export{% else %}Private export{% endif %}
+  — {{ new_items|length }} new, {{ conflict_items|length }} conflicts,
+  {{ invalid_items|length }} invalid, {{ bundle.ignored|length }} ignored.
+</p>
+
+<form method="post" action="/import/confirm">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="token" value="{{ token }}">
+
+  {% if new_items %}
+  <section class="import-card">
+    <h2>New recipes ({{ new_items|length }})</h2>
+    <ul>
+      {% for item in new_items %}
+      <li>
+        <strong>{{ item.title }}</strong> (<code>{{ item.recipe_id }}</code>)
+        {% if item.pictures %} — {{ item.pictures|length }} picture{{ 's' if item.pictures|length != 1 else '' }}{% endif %}
+        {% if item.picture_problems %}
+        <ul>
+          {% for prob in item.picture_problems %}
+          <li>Picture skipped: {{ prob }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if conflict_items %}
+  <section class="import-card">
+    <h2>Matching IDs ({{ conflict_items|length }})</h2>
+    {% for entry in conflict_items %}
+    {% set item = entry.item %}
+    <div class="conflict-item">
+      <div>
+        <strong>{{ item.title }}</strong> (<code>{{ item.recipe_id }}</code>)
+        — already stored as <em>{{ entry.existing_title }}</em>
+        {% if item.pictures %} ({{ item.pictures|length }} picture{{ 's' if item.pictures|length != 1 else '' }}){% endif %}
+      </div>
+      {% if item.picture_problems %}
+      <ul>
+        {% for prob in item.picture_problems %}
+        <li>Picture skipped: {{ prob }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <div class="conflict-choices">
+        <label class="checkbox-inline">
+          <input type="radio" name="choice-{{ item.recipe_id }}" value="skip" checked>
+          Skip
+        </label>
+        <label class="checkbox-inline">
+          <input type="radio" name="choice-{{ item.recipe_id }}" value="keep">
+          Keep both
+        </label>
+        <label class="checkbox-inline">
+          <input type="radio" name="choice-{{ item.recipe_id }}" value="replace">
+          Replace
+        </label>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  {% if invalid_items %}
+  <section class="errors">
+    <h2>Invalid entries ({{ invalid_items|length }})</h2>
+    <ul>
+      {% for item in invalid_items %}
+      <li>
+        <code>{{ item.entry }}</code>
+        {% if item.recipe_id %} (<code>{{ item.recipe_id }}</code>){% endif %}
+        {% if item.title %} — {{ item.title }}{% endif %}:
+        {{ item.problem }}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if bundle.ignored %}
+  <section class="import-card">
+    <h2>Ignored entries ({{ bundle.ignored|length }})</h2>
+    <ul>
+      {% for name in bundle.ignored %}
+      <li><code>{{ name }}</code></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <div class="form-actions">
+    <button type="submit">Confirm import</button>
+    <a class="btn btn-secondary" href="/">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

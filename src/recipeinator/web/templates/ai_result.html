@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}AI results for {{ recipe.title }} — Recipeinator{% endblock %}
+{% block content %}
+<h1>AI results for {{ recipe.title }}</h1>
+
+<style>
+.ai-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+@media (max-width: 760px) { .ai-compare { grid-template-columns: 1fr; } }
+.ai-column { min-width: 0; }
+.ai-column textarea { width: 100%; }
+.ai-column pre { overflow-x: auto; }
+</style>
+
+<div class="ai-compare">
+  {% for run in runs %}
+  <section class="ai-column" data-provider="{{ run.provider_id }}">
+    <h2>{{ run.label }}</h2>
+    <p>Model: {{ run.model }}</p>
+    <p>Host: {{ run.host }}</p>
+    <p>Time taken: {{ "%.2f"|format(run.elapsed_seconds) }} seconds</p>
+
+    {% if run.error %}
+    <p class="error" role="alert">{{ run.error }}</p>
+    {% endif %}
+
+    {% if run.recommendation %}
+    <h3>Recommendation</h3>
+    <div class="recommendation">{{ run.recommendation }}</div>
+    {% endif %}
+
+    {% if run.problems %}
+    <h3>Validation problems</h3>
+    <ul>
+      {% for problem in run.problems %}
+      <li>{{ problem }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if run.markdown %}
+    <h3>Ingredient changes</h3>
+    {% if run.changes %}
+    <ul class="changes-list">
+      {% for ch in run.changes %}
+      <li>
+        {% if ch.kind == "added" %}
+          <span class="change-added">Added:</span> {{ ch.name }}{% if ch.after %} ({{ ch.after }}){% endif %}
+        {% elif ch.kind == "removed" %}
+          <span class="change-removed">Removed:</span> {{ ch.name }}{% if ch.before %} ({{ ch.before }}){% endif %}
+        {% else %}
+          <span class="change-changed">Changed:</span> {{ ch.name }}: {{ ch.before or '—' }} → {{ ch.after or '—' }}
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>No ingredient changes.</p>
+    {% endif %}
+
+    <h3>Extracted Markdown</h3>
+    <pre>{{ run.markdown }}</pre>
+
+    <form method="post" action="/recipes/{{ recipe.recipe_id }}/variants">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="kind" value="{{ kind }}">
+      <input type="hidden" name="method" value="{{ method }}">
+      <input type="hidden" name="thickness" value="{{ thickness }}">
+      <input type="hidden" name="protein" value="{{ protein or '' }}">
+      <input type="hidden" name="recommend" value="{% if recommend %}1{% endif %}">
+      <input type="hidden" name="scale" value="{{ scale }}">
+      <input type="hidden" name="servings" value="{{ servings }}">
+      <input type="hidden" name="elevation" value="{{ elevation }}">
+
+      <label for="ai-variant-title-{{ run.provider_id }}">Variant title</label>
+      <input id="ai-variant-title-{{ run.provider_id }}" type="text" name="title" value="{{ variant_title }}">
+
+      <label for="ai-variant-markdown-{{ run.provider_id }}">Extracted Markdown</label>
+      <textarea id="ai-variant-markdown-{{ run.provider_id }}" name="markdown" readonly rows="16">{{ run.markdown }}</textarea>
+
+      <button type="submit">Save variant</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

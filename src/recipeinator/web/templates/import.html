@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Import recipes — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/">Back to recipes</a>
+</div>
+
+<h1>Import recipes</h1>
+
+<p><a href="/import/photo">Choose how photos are read</a> · <a href="/import/web">From a web page</a></p>
+
+{% if error %}
+<div class="errors" role="alert">
+  <h2>Could not read zip</h2>
+  <p>{{ error }}</p>
+</div>
+{% endif %}
+
+<div class="import-card">
+  <form method="post" action="/import" enctype="multipart/form-data" data-busy="Reading your files. A photo can take a minute or two with the AI on this computer. Keep this page open.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <p>
+      <label for="import-file">Choose recipe files (photo, Word, RTF, PDF, text, Paprika) or a Recipeinator share zip:</label><br>
+      <input id="import-file" type="file" name="file" multiple accept=".zip,application/zip,.jpg,.jpeg,.png,.gif,.webp,.heic,.txt,.md,.doc,.docx,.rtf,.odt,.pdf,.html,.htm,.paprikarecipes">
+    </p>
+    <div class="form-actions">
+      <button type="submit">Import</button>
+    </div>
+  </form>
+</div>
+
+<section class="import-card">
+  <h2>AI tidy-up for pasted recipe text</h2>
+  <p class="hint">
+    Paste text from a failed or awaiting-conversion recipe, copy the generated prompt into
+    an AI chat, then paste its Markdown answer back here.
+    Recipeinator does not call an AI service.
+  </p>
+
+  {% if problems or faithfulness_reasons %}
+  <div class="errors" role="alert">
+    <h3>Could not preview this answer</h3>
+    <ul>
+      {% for problem in problems %}
+      <li><strong>{{ problem.code }}</strong>{% if problem.line is not none %} (line {{ problem.line }}){% endif %}: {{ problem.message }}</li>
+      {% endfor %}
+      {% for reason in faithfulness_reasons %}
+      <li>{{ reason }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <form method="post" action="/import/tidy/prompt">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <p>
+      <label for="tidy-source">Pasted source recipe:</label><br>
+      <textarea id="tidy-source" class="md-editor" name="source_text" rows="12">{{ source_text }}</textarea>
+    </p>
+    <div class="form-actions">
+      <button type="submit">Build copy-paste prompt</button>
+    </div>
+  </form>
+
+  {% if tidy_prompt %}
+  <div class="prompt-output">
+    <h3>Copy-paste prompt</h3>
+    {% if tidy_prompt.redactions %}
+    <p class="notice">
+      {{ tidy_prompt.redactions }} private name mention{% if tidy_prompt.redactions != 1 %}s{% endif %} replaced with [name].
+    </p>
+    {% endif %}
+    <textarea id="tidy-prompt" readonly rows="20">{{ tidy_prompt.text }}</textarea>
+  </div>
+
+  <form method="post" action="/import/tidy/preview">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="source_token" value="{{ source_token }}">
+    <p>
+      <label for="tidy-answer">Pasted AI answer (Markdown):</label><br>
+      <textarea id="tidy-answer" class="md-editor" name="markdown" rows="20">{{ pasted_markdown }}</textarea>
+    </p>
+    <div class="form-actions">
+      <button type="submit">Validate and preview</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

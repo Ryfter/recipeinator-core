@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Dinner invitation</title>
+<style>
+  :root { --bg: #eef1f5; --card: #fff; --text: #14213d; --line: #d3dae6; --rim: #1f4fa3; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0e1524; --card: #17213a; --text: #e9eef8; --line: #2c3a5c; } }
+  body { margin: 0; padding: 1.25rem; background: var(--bg); color: var(--text); font: 1.05rem/1.5 system-ui, sans-serif; }
+  main { max-width: 32rem; margin: 0 auto; background: var(--card); border-top: 8px solid var(--rim); border-radius: 16px; padding: 1.5rem; }
+  h1, li { font-family: "Iowan Old Style", Palatino, Georgia, serif; }
+  h1 { margin: 0 0 0.5rem; } li { font-size: 1.35rem; } ul { padding-left: 1.1rem; }
+  fieldset { border: 0; padding: 0; margin: 1.25rem 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  legend { font-weight: 600; margin-bottom: 0.5rem; }
+  fieldset label { border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 1.1rem; }
+  textarea { display: block; width: 100%; box-sizing: border-box; min-height: 5rem; margin: 0.35rem 0 1rem; font: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem; background: var(--card); color: var(--text); }
+  button { font: inherit; font-weight: 600; background: var(--rim); color: #fff; border: 0; border-radius: 999px; padding: 0.7rem 1.6rem; }
+  .thanks, .error { padding: 0.75rem 1rem; border-radius: 10px; border: 2px solid var(--rim); }
+</style>
+</head>
+<body>
+<main>
+<h1>Dinner invitation</h1>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+{% if thanked %}
+<p class="thanks">Thank you for your reply.</p>
+{% endif %}
+
+<p>Date: {{ day }}</p>
+
+<ul>
+  {% for title in dish_titles %}
+  <li>{{ title }}</li>
+  {% endfor %}
+</ul>
+
+{% if note %}
+<p>{{ note }}</p>
+{% endif %}
+
+<form method="post" action="/r/{{ token }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <fieldset>
+    <legend>Will you come?</legend>
+    <label><input type="radio" name="coming" value="yes"{% if coming == "yes" %} checked{% endif %}> Yes</label>
+    <label><input type="radio" name="coming" value="no"{% if coming == "no" %} checked{% endif %}> No</label>
+    <label><input type="radio" name="coming" value="maybe"{% if coming == "maybe" %} checked{% endif %}> Maybe</label>
+  </fieldset>
+  <label>Feedback
+    <textarea name="feedback">{{ feedback }}</textarea>
+  </label>
+  <button type="submit">Send reply</button>
+</form>
+</main>
+</body>
+</html>

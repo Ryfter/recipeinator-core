@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Suggest — Recipeinator{% endblock %}
+{% block content %}
+<h1>What should I cook?</h1>
+
+<p><a href="/suggest?seed={{ shuffle_seed }}">Shuffle</a></p>
+
+<section class="random-pick-box">
+  <h2>Random pick</h2>
+  <p>Surprise me, but only from a pool you choose. <a href="/suggest/random">Random pick</a></p>
+</section>
+
+{% if groups %}
+{% for heading, suggestions in groups %}
+<section class="suggest-group">
+  <h2>{{ heading }}</h2>
+  <ul class="suggestion-list">
+    {% for suggestion in suggestions %}
+    <li class="card suggestion-card">
+      <h3><a href="/recipes/{{ suggestion.recipe_id }}">{{ suggestion.title }}</a></h3>
+      <p class="muted">{{ suggestion.reason }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% else %}
+<p class="empty-state">Nothing to suggest yet. Add some recipes first.</p>
+{% endif %}
+
+<p><a href="/">Back to recipes</a></p>
+{% endblock %}

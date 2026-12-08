@@ -1,0 +1,441 @@
+{% extends "base.html" %}
+{% block title %}Shopping list — Recipeinator{% endblock %}
+{% block content %}
+<style>
+  @media print {
+    header,
+    nav,
+    footer,
+    .no-print,
+    .shopping-chosen,
+    .shopping-controls {
+      display: none !important;
+    }
+    body {
+      background: #fff;
+    }
+    .shopping-merged ul {
+      list-style: none;
+      padding-left: 0;
+    }
+  }
+  .unit-switch {
+    background: none;
+    border: 0;
+    color: inherit;
+    cursor: pointer;
+    padding: 0.1rem 0.25rem;
+    position: relative;
+    vertical-align: middle;
+  }
+  .unit-switch svg {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .unit-switch::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%);
+    background: #111;
+    color: #fff;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.25rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease;
+    z-index: 10;
+  }
+  .unit-switch:hover::after, .unit-switch:focus-visible::after {
+    content: attr(data-tip);
+    opacity: 1;
+    visibility: visible;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .unit-switch::after {
+      transition: none;
+      animation: none;
+    }
+  }
+  .shopping-aisle {
+    margin: 1rem 0;
+  }
+  .shopping-aisle h3 {
+    margin-bottom: 0.35rem;
+  }
+  .shopping-item.is-checked .line-text {
+    text-decoration: line-through;
+    opacity: 0.65;
+  }
+  .shopping-check-form,
+  .aisle-form,
+  .extra-remove-form {
+    display: inline;
+  }
+  .shopping-check-save {
+    margin-left: 0.25rem;
+  }
+  html.js .shopping-check-save {
+    display: none;
+  }
+</style>
+<h1 class="no-print">Shopping list</h1>
+<p><a href="/shopping/trip">Plan the trip</a></p>
+<div id="shopping-version" data-version="{{ shopping_version }}" hidden></div>
+
+<section class="shopping-extra-add no-print">
+  <h2>Add an item</h2>
+  <form method="post" action="/shopping/extra/add" class="shopping-extra-add-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Item <input type="text" name="name" maxlength="80" required></label>
+    <label>Note <input type="text" name="note" maxlength="120"></label>
+    <button type="submit">Add item</button>
+  </form>
+</section>
+
+{% if chosen or extras or lines %}
+<section class="shopping-chosen no-print">
+  <h2>Recipes</h2>
+  <ul>
+    {% for entry in chosen %}
+    <li>
+      <a href="/recipes/{{ entry.recipe_id }}">{{ entry.title }}</a>
+      <span>Scale: {{ entry.scale }}</span>
+      <form method="post" action="/shopping/remove" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="recipe_id" value="{{ entry.recipe_id }}">
+        <button type="submit">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<div class="shopping-controls no-print">
+  <button type="button" id="shopping-print">Print</button>
+  <form method="post" action="/shopping/checked/clear">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" id="shopping-uncheck-all">Uncheck all</button>
+  </form>
+  <form method="post" action="/shopping/clear">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">Clear the list</button>
+  </form>
+</div>
+
+<section class="shopping-merged">
+  <h2 class="no-print">Merged list</h2>
+  {% for group in groups or [] %}
+    {% if group.rows %}
+    <section class="shopping-aisle" data-aisle="{{ group.aisle }}">
+      <h3>{{ group.aisle }}</h3>
+      <ul class="shopping-aisle-list">
+      {% for item in group.rows %}
+      {% if item.kind == "extra" %}
+        {% set extra = item.extra %}
+        <li class="shopping-item shopping-extra{% if extra.checked %} is-checked{% endif %}" data-aisle="{{ extra.aisle }}" data-name="{{ extra.name }}">
+          <form method="post" action="/shopping/check" class="shopping-check-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="name" value="{{ extra.name }}">
+            <label><input type="checkbox" class="shopping-check" data-line-name="{{ extra.name }}" name="checked" value="1" {% if extra.checked %}checked{% endif %}> <span class="line-text"><span class="extra-name">{{ extra.name }}</span>{% if extra.note %} <span class="extra-note">{{ extra.note }}</span>{% endif %}</span></label>
+            <button type="submit" class="shopping-check-save no-print" aria-label="Save checked state for {{ extra.name }}">✓</button>
+          </form>
+          <form method="post" action="/shopping/aisle" class="aisle-form no-print">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="name" value="{{ extra.name }}">
+            <label>Aisle <select name="aisle" aria-label="Aisle for {{ extra.name }}">{% for aisle_option in aisles %}<option value="{{ aisle_option }}"{% if aisle_option == extra.aisle %} selected{% endif %}>{{ aisle_option }}</option>{% endfor %}</select></label>
+            <button type="submit">Move</button>
+          </form>
+          <form method="post" action="/shopping/extra/remove" class="extra-remove-form no-print">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="name" value="{{ extra.name }}">
+            <button type="submit">Remove</button>
+          </form>
+        </li>
+      {% else %}
+        {% set line = item.line %}
+    {% if line.alternatives %}
+    <li class="shopping-item{% if line.checked %} is-checked{% endif %}" data-aisle="{{ line.aisle }}" data-name="{{ line.name }}">
+      <form method="post" action="/shopping/check" class="shopping-check-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="name" value="{{ line.name }}">
+        <label><input type="checkbox" class="shopping-check" data-line-name="{{ line.name }}" name="checked" value="1" {% if line.checked %}checked{% endif %}> <span class="line-text"><span class="line-amount">{{ line.amount }}</span> <span class="line-unit">{{ line.unit }}</span> <button type="button" class="unit-switch" aria-label="Show other units" data-alternatives='{{ line.alternatives_json | safe }}' data-base-amount="{{ line.amount }}" data-base-unit="{{ line.canonical_unit }}" data-tip="{{ line.tip }}"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7h13"/><path d="M13.5 4L16 7l-2.5 3"/><path d="M17 13H4"/><path d="M6.5 10L4 13l2.5 3"/></svg></button> {{ line.name }}{% if line.recipes %} — {{ line.recipes | join(", ") }}{% endif %}</span></label>
+        <button type="submit" class="shopping-check-save no-print" aria-label="Save checked state for {{ line.name }}">✓</button>
+      </form>
+      <form method="post" action="/shopping/aisle" class="aisle-form no-print">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="name" value="{{ line.name }}">
+        <label>Aisle <select name="aisle" aria-label="Aisle for {{ line.name }}">{% for aisle_option in aisles %}<option value="{{ aisle_option }}"{% if aisle_option == line.aisle %} selected{% endif %}>{{ aisle_option }}</option>{% endfor %}</select></label>
+        <button type="submit">Move</button>
+      </form>
+    </li>
+    {% else %}
+    <li class="shopping-item{% if line.checked %} is-checked{% endif %}" data-aisle="{{ line.aisle }}" data-name="{{ line.name }}">
+      <form method="post" action="/shopping/check" class="shopping-check-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="name" value="{{ line.name }}">
+        <label><input type="checkbox" class="shopping-check" data-line-name="{{ line.name }}" name="checked" value="1" {% if line.checked %}checked{% endif %}> <span class="line-text">{{ line.text }}</span></label>
+        <button type="submit" class="shopping-check-save no-print" aria-label="Save checked state for {{ line.name }}">✓</button>
+      </form>
+      <form method="post" action="/shopping/aisle" class="aisle-form no-print">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="name" value="{{ line.name }}">
+        <label>Aisle <select name="aisle" aria-label="Aisle for {{ line.name }}">{% for aisle_option in aisles %}<option value="{{ aisle_option }}"{% if aisle_option == line.aisle %} selected{% endif %}>{{ aisle_option }}</option>{% endfor %}</select></label>
+        <button type="submit">Move</button>
+      </form>
+    </li>
+    {% endif %}
+      {% endif %}
+    {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  {% endfor %}
+</section>
+{% else %}
+<p class="empty-state">Your shopping list is empty. Add recipes from a recipe's Menu or from the recipe list.</p>
+{% endif %}
+
+<script>
+  (function () {
+    var storageKey = "shopping-checked";
+
+    if (document.documentElement) {
+      document.documentElement.classList.add("js");
+    }
+
+    var boxes = document.querySelectorAll(".shopping-check");
+
+    function closestItem(element) {
+      if (element.closest) {
+        return element.closest("li");
+      }
+      var parent = element.parentNode;
+      while (parent && parent.tagName !== "LI") {
+        parent = parent.parentNode;
+      }
+      return parent;
+    }
+
+    function moveCheckedItem(item, checked) {
+      if (!item || !item.parentNode) {
+        return;
+      }
+      var list = item.parentNode;
+      if (checked) {
+        list.appendChild(item);
+        return;
+      }
+      var checkedItems = list.querySelectorAll(".is-checked");
+      if (checkedItems.length) {
+        list.insertBefore(item, checkedItems[0]);
+      } else {
+        list.appendChild(item);
+      }
+    }
+
+    function postForm(form) {
+      if (!form || !window.fetch) {
+        return false;
+      }
+      var body;
+      try {
+        body = new URLSearchParams(new FormData(form));
+      } catch (err) {
+        return false;
+      }
+      fetch(form.action, {
+        method: "POST",
+        body: body,
+        credentials: "same-origin"
+      }).catch(function (err) {
+        if (form.submit) {
+          form.submit();
+        }
+      });
+      return true;
+    }
+
+    boxes.forEach(function (box) {
+      box.addEventListener("change", function () {
+        var item = closestItem(box);
+        if (item) {
+          item.classList.toggle("is-checked", box.checked);
+          moveCheckedItem(item, box.checked);
+        }
+        var form = box.form;
+        if (!form && item) {
+          form = item.querySelector("form.shopping-check-form");
+        }
+        if (form && !postForm(form) && form.submit) {
+          form.submit();
+        }
+      });
+    });
+
+    document.querySelectorAll(".unit-switch").forEach(function (button) {
+      button.addEventListener("click", function (event) {
+        event.preventDefault();
+      });
+    });
+
+    var printButton = document.getElementById("shopping-print");
+    if (printButton) {
+      printButton.addEventListener("click", function () {
+        window.print();
+      });
+    }
+
+    var versionElement = document.getElementById("shopping-version");
+    var currentVersion = versionElement
+      ? versionElement.getAttribute("data-version") || ""
+      : "";
+
+    function pollShoppingVersion() {
+      if (document.hidden || !window.fetch) {
+        return;
+      }
+      fetch("/shopping/version", {
+        headers: { Accept: "application/json" }
+      })
+        .then(function (response) {
+          return response.json();
+        })
+        .then(function (data) {
+          if (data && data.version && data.version !== currentVersion) {
+            window.location.reload();
+          }
+        })
+        .catch(function (err) {
+          return;
+        });
+    }
+
+    window.setInterval(pollShoppingVersion, 10000);
+
+    var unitsKey = "shopping-units";
+
+    function loadUnitChoices() {
+      try {
+        var parsed = JSON.parse(localStorage.getItem(unitsKey) || "{}");
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      } catch (err) {
+        return {};
+      }
+    }
+
+    function saveUnitChoices(choices) {
+      try {
+        localStorage.setItem(unitsKey, JSON.stringify(choices));
+      } catch (err) {
+        return;
+      }
+    }
+
+    function displayUnit(amount, unit) {
+      if (unit === "cup" && amount !== "1") {
+        return "cups";
+      }
+      return unit;
+    }
+
+    function tipFor(values, currentIndex) {
+      var parts = [];
+      values.forEach(function (value, index) {
+        if (index !== currentIndex) {
+          parts.push("= " + value.amount + " " + value.unit);
+        }
+      });
+      return parts.join(" ");
+    }
+
+    var unitButtons = document.querySelectorAll(".unit-switch");
+    unitButtons.forEach(function (button) {
+      var values = [
+        {
+          amount: button.getAttribute("data-base-amount") || "",
+          unit: button.getAttribute("data-base-unit") || ""
+        }
+      ];
+      try {
+        var parsedAlternatives = JSON.parse(
+          button.getAttribute("data-alternatives") || "[]"
+        );
+        if (Array.isArray(parsedAlternatives)) {
+          parsedAlternatives.forEach(function (item) {
+            if (
+              item &&
+              typeof item.amount === "string" &&
+              typeof item.unit === "string"
+            ) {
+              values.push(item);
+            }
+          });
+        }
+      } catch (err) {
+        return;
+      }
+      if (!values[0].unit || values.length < 2) {
+        return;
+      }
+      var itemElement = null;
+      if (button.closest) {
+        itemElement = button.closest("li");
+      }
+      if (!itemElement) {
+        itemElement = button.parentNode;
+      }
+      if (!itemElement || !itemElement.querySelector) {
+        return;
+      }
+      var amountEl = itemElement.querySelector(".line-amount");
+      var unitEl = itemElement.querySelector(".line-unit");
+      if (!amountEl || !unitEl) {
+        return;
+      }
+      var check = itemElement.querySelector(".shopping-check");
+      var ingredientName = check
+        ? check.getAttribute("data-line-name") || ""
+        : "";
+      var currentIndex = 0;
+
+      function applyIndex(index, remember) {
+        currentIndex =
+          ((index % values.length) + values.length) % values.length;
+        var chosen = values[currentIndex];
+        amountEl.textContent = chosen.amount;
+        unitEl.textContent = displayUnit(chosen.amount, chosen.unit);
+        button.setAttribute("data-tip", tipFor(values, currentIndex));
+        if (remember && ingredientName) {
+          var choices = loadUnitChoices();
+          choices[ingredientName] = chosen.unit;
+          saveUnitChoices(choices);
+        }
+      }
+
+      var savedChoices = loadUnitChoices();
+      var savedUnit = ingredientName ? savedChoices[ingredientName] : null;
+      if (savedUnit && typeof savedUnit === "object") {
+        savedUnit = savedUnit.unit || null;
+      }
+      if (typeof savedUnit === "string") {
+        values.forEach(function (value, index) {
+          if (value.unit === savedUnit) {
+            currentIndex = index;
+          }
+        });
+        if (currentIndex !== 0) {
+          applyIndex(currentIndex, false);
+        }
+      }
+
+      button.addEventListener("click", function () {
+        applyIndex(currentIndex + 1, true);
+      });
+    });
+  })();
+</script>
+{% endblock %}

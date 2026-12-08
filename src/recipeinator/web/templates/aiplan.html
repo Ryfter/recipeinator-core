@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Suggest a week with AI — Recipeinator{% endblock %}
+{% block content %}
+<h1>Suggest a week with AI</h1>
+<p>Ask for ideas, check them over, and keep the ones you like — nothing is added until you accept a suggestion.</p>
+{% if not providers %}
+<p class="empty-state">No AI provider is set up yet. Add one with <code>[[ai_provider]]</code> in your config file — see <a href="#ai-provider">how to add a provider</a>. Nothing changes in your plan until you accept a suggestion.</p>
+<section id="ai-provider">
+<h2>How to add a provider</h2>
+<p><strong>On your own computer (free, private):</strong> install LM Studio or Ollama, download a model, start its local server, then add an <code>[[ai_provider]]</code> block with <code>base_url</code> (for example <code>http://127.0.0.1:1234/v1</code>) and the exact <code>model</code> name. Roughly: 16 GB of memory runs mid-size models well; 32 GB or more runs the best local ones; 8 GB suits only small models.</p>
+<p><strong>Online (any computer, small cost):</strong> get an API key from a provider, store it in an environment variable, and name that variable in <code>api_key_env</code>. Never put the key itself in the config file. Online providers receive your recipe titles, pantry list and note, so you are asked first.</p>
+<p>The full guide, with example config blocks, is <code>docs/ai-setup.md</code> in the project.</p>
+</section>
+{% else %}
+{% if warning %}
+<div class="warning-box">
+<p>{{ warning }}</p>
+<form method="post" action="/plan/ai">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="start" value="{{ start_iso }}">
+  <input type="hidden" name="provider" value="{{ selected_provider }}">
+  <input type="hidden" name="wishes" value="{{ wishes }}">
+  <input type="hidden" name="confirm_cloud" value="1">
+  <label><input type="checkbox" name="remember" value="1"> Don't ask again for {{ warning_host }}</label>
+  <button type="submit">Send anyway</button>
+  <a href="/plan?start={{ start_iso }}">Cancel</a>
+</form>
+</div>
+{% endif %}
+{% if notes %}
+<ul class="notes">
+{% for note in notes %}<li>{{ note }}</li>{% endfor %}
+</ul>
+{% endif %}
+<form method="post" action="/plan/ai">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="start" value="{{ start_iso }}">
+  <label>AI provider
+    <select name="provider">
+      {% for provider in providers %}
+      <option value="{{ provider.id }}"{% if provider.selected %} selected{% endif %}>{{ provider.label }} {{ provider.suffix }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>Anything to keep in mind?
+    <textarea name="wishes" placeholder="Anything to keep in mind? e.g. quick weeknights, use up the chicken">{{ wishes }}</textarea>
+  </label>
+  <button type="submit">Suggest a week</button>
+</form>
+{% endif %}
+{% endblock %}

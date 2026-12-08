@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}History — Recipeinator{% endblock %}
+{% block content %}
+{% if deleted_mode %}
+<h1>Deleted recipes</h1>
+{% if problems %}
+<div class="form-error" role="alert">
+  <ul>
+    {% for problem in problems %}
+    <li>{{ problem }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if deleted %}
+<ul class="deleted-list">
+  {% for item in deleted %}
+  <li class="deleted-item">
+    <h2>{{ item.title or item.recipe_id }}</h2>
+    <p>{{ item.recipe_id }} — {{ item.saved_at }} — {{ item.reason }}</p>
+    <form method="post" action="/recipes/{{ item.recipe_id }}/history/restore">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="entry" value="{{ item.id }}">
+      <button type="submit">Restore this version</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Nothing deleted.</p>
+{% endif %}
+{% else %}
+<h1>History{% if recipe_title %} for {{ recipe_title }}{% endif %}</h1>
+{% if problems %}
+<div class="form-error" role="alert">
+  <ul>
+    {% for problem in problems %}
+    <li>{{ problem }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if entries %}
+{% for item in entries %}
+<section class="history-entry">
+  <h2>{{ item.title or recipe_title }}{% if item.saved_at %} — {{ item.saved_at }}{% endif %}</h2>
+  <p>{{ item.reason }}</p>
+  <details>
+    <summary>Diff against current recipe</summary>
+    <pre class="history-diff">{% for kind, line in item.diff %}<span class="diff-{{ kind }}">{{ '+' if kind == 'added' else '-' if kind == 'removed' else ' ' }} {{ line }}</span>
+{% endfor %}</pre>
+  </details>
+  <form method="post" action="/recipes/{{ recipe_id }}/history/restore">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="entry" value="{{ item.id }}">
+    <button type="submit">Restore this version</button>
+  </form>
+</section>
+{% endfor %}
+{% else %}
+<p>No earlier versions yet.</p>
+{% endif %}
+{% if recipe_id %}
+<p><a href="/recipes/{{ recipe_id }}">Back to recipe</a></p>
+{% endif %}
+{% endif %}
+<p><a href="/">Back to recipes</a></p>
+{% endblock %}

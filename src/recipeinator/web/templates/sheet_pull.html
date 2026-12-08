@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Pull changes from Sheet — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/sheet">Back to Sheet sync</a>
+  <a class="btn btn-secondary" href="/">Back to recipes</a>
+</div>
+
+<h1>Pull changes from Google Sheet</h1>
+
+{% if not plan.items %}
+<section class="import-card">
+  <p>No changes found in the Sheet.</p>
+</section>
+{% else %}
+<form method="post" action="/sheet/pull/apply">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="token" value="{{ token }}">
+
+  {% for item in plan.items %}
+    {% if item.kind in ("change", "conflict") %}
+    <section class="import-card">
+      <h2>
+        <label class="checkbox-inline">
+          <input type="checkbox" name="accept" value="{{ item.recipe_id }}"{% if item.kind == "change" %} checked{% endif %}>
+          <code>{{ item.recipe_id }}</code>
+        </label>
+        <span class="badge {% if item.kind == 'conflict' %}badge-needs{% else %}badge-done{% endif %}">
+          {{ item.kind }}
+        </span>
+        <span class="hint">Sheet row {{ item.sheet_row }}</span>
+      </h2>
+      <div class="table-wrap table-wrap-plain">
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>App value</th>
+              <th>Sheet value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for diff in item.diffs %}
+            <tr>
+              <td>
+                {{ diff.column }}
+                {% if diff.side == "conflict" %}<span class="badge badge-needs">conflict</span>{% endif %}
+              </td>
+              <td>{{ diff.app }}</td>
+              <td>{{ diff.sheet }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% else %}
+    <section class="{% if item.kind in ('invalid', 'formula', 'duplicate') %}errors{% else %}import-card{% endif %}">
+      <h2>
+        {% if item.recipe_id %}<code>{{ item.recipe_id }}</code>{% else %}(blank ID){% endif %}
+        <span class="badge badge-needs">{{ item.kind }}</span>
+        {% if item.sheet_row %}<span class="hint">Sheet row {{ item.sheet_row }}</span>{% endif %}
+      </h2>
+      {% if item.reasons %}
+      <ul>
+        {% for reason in item.reasons %}
+        <li>{{ reason }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% endif %}
+  {% endfor %}
+
+  <div class="form-actions">
+    <button type="submit">Apply selected changes</button>
+    <a class="btn btn-secondary" href="/sheet">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

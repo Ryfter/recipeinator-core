@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Google Sheet sync — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/">Back to recipes</a>
+</div>
+
+<h1>Google Sheet sync</h1>
+
+{% if configured %}
+<section class="import-card">
+  <h2>Sheet sync is set up</h2>
+  <p>
+    <strong>Tab:</strong> <code>{{ tab }}</code><br>
+    <strong>Last push:</strong> {% if last_push %}{{ last_push }}{% else %}Never{% endif %}
+  </p>
+  <p class="hint">
+    Reminder: make sure the Google Sheet is shared with the service account (Editor).
+  </p>
+  <div class="recipe-actions">
+    <form method="post" action="/sheet/push/preview">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">Preview push</button>
+    </form>
+    <form method="post" action="/sheet/pull">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-secondary">Check Sheet for changes</button>
+    </form>
+  </div>
+</section>
+{% else %}
+<section class="import-card">
+  <h2>Set up Google Sheet sync</h2>
+  <p>
+    Sheet sync is not set up yet. Complete these steps once to connect a Google Sheet:
+  </p>
+  <ol>
+    <li>
+      In Google Cloud: create a project, <strong>enable the Google Sheets API</strong>,
+      create a service account, add a JSON key, and save the key file outside any repository
+      (for example <code>.private/google-key.json</code>).
+    </li>
+    <li>
+      Create a Google Sheet with a tab named <code>Recipes</code> (or set <code>sheet_tab</code>
+      in your config).
+    </li>
+    <li>
+      <strong>Share the Sheet with the service account's email address from the key file as
+      Editor.</strong> Without Editor access, every call returns HTTP 403. Others can be given
+      Viewer access as usual.
+    </li>
+    <li>
+      Add <code>sheet_key_file</code> and <code>sheet_id</code> (either the Sheet's link or its ID)
+      to <code>config.toml</code>, or set <code>RECIPEINATOR_SHEET_KEY_FILE</code> and
+      <code>RECIPEINATOR_SHEET_ID</code>, then restart Recipeinator.
+    </li>
+  </ol>
+  <p class="hint">
+    Only recipe metadata is synced; ingredients, instructions, stories, notes, and pictures never
+    leave Recipeinator.
+  </p>
+</section>
+{% endif %}
+{% endblock %}

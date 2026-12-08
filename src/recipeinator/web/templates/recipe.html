@@ -1,0 +1,605 @@
+{% extends "base.html" %}
+{% block title %}{{ recipe.title }}{% if recipe_info is defined and recipe_info.get('Version') %} ({{ recipe_info.get('Version') }}){% endif %} — Recipeinator{% endblock %}
+{% block header %}
+<nav class="recipe-bar" aria-label="Recipe navigation">
+  <a class="recipe-back" href="/">‹ Recipes</a>
+  <details id="menu" class="recipe-menu"{% if menu_open %} open{% endif %}{% if is_scale_error %} data-scale-error="1"{% endif %}>
+    <summary>Menu</summary>
+    <div class="recipe-menu-panel">
+      <div class="recipe-menu-header">
+        <span class="recipe-menu-title">Menu</span>{% if recipe_info is defined and (recipe_info.get('Private') or '').strip().casefold() == 'yes' %} <span class="private-badge">Private</span>{% endif %}
+        <form id="menu-close-form" class="menu-close-form" method="get" action="/recipes/{{ recipe.recipe_id }}" data-close-url="{{ menu_close_url }}">
+          {% for param_key, param_val in print_scale_params.items() %}
+          <input type="hidden" name="{{ param_key }}" value="{{ param_val }}">
+          {% endfor %}
+          <button type="submit" class="btn-secondary menu-close-btn" aria-label="Close menu">Close</button>
+        </form>
+      </div>
+      <a class="menu-item" href="/recipes/{{ recipe.recipe_id }}/edit">Edit</a>
+      <a class="menu-item" href="/recipes/{{ recipe.recipe_id }}/history">History</a>
+      {% if (guests is defined and guests) or (guests_exist is defined and guests_exist()) %}<a class="menu-item" href="/guests/check?recipe={{ recipe.recipe_id }}">Check for guests</a>{% endif %}
+      <a class="menu-item" href="/recipes/{{ recipe.recipe_id }}/cook{% if scale_input and scale_input != '1' %}?scale={{ scale_input }}{% if servings_input and servings_input != original_servings %}&servings={{ servings_input }}{% endif %}{% if units_param %}&units={{ units_param }}{% endif %}{% elif servings_input and servings_input != original_servings %}?servings={{ servings_input }}{% if units_param %}&units={{ units_param }}{% endif %}{% elif units_param %}?units={{ units_param }}{% endif %}">Cook mode</a>
+      {% if needs_review %}
+      <form method="post" action="/recipes/{{ recipe.recipe_id }}/reviewed">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="menu-item menu-item-btn">Mark reviewed</button>
+      </form>
+      {% endif %}
+
+      <details id="scale" class="menu-sub"{% if open_panel == 'scale' %} open{% endif %}>
+        <summary>Scale</summary>
+        <div class="menu-sub-body">
+          {% if open_panel == 'scale' and form_error %}
+          <p class="form-error" role="alert">{{ form_error }}</p>
+          {% endif %}
+          <form class="scale-form" method="get" action="/recipes/{{ recipe.recipe_id }}">
+            <label>
+              Scale factor
+              <input type="text" name="scale" value="{{ scale_input }}" placeholder="e.g. 2, 1/2">
+            </label>
+            <label>
+              Servings
+              <input type="text" name="servings" value="{{ servings_input }}" placeholder="{{ original_servings or '' }}">
+            </label>
+            {% if units_param %}<input type="hidden" name="units" value="{{ units_param }}">{% endif %}
+            <button type="submit">Scale</button>
+          </form>
+        </div>
+      </details>
+
+      <details id="print" class="menu-sub"{% if open_panel == 'print' %} open{% endif %}>
+        <summary>Print</summary>
+        <div class="menu-sub-body">
+          <div class="print-links">
+            {% for link in print_links %}
+            <a class="btn btn-secondary" href="{{ link.href }}">{{ link.label }}</a>
+            {% endfor %}
+          </div>
+          <div class="print-links download-links">
+            <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/cooklang">Cooklang</a>
+            {% for link in download_links %}
+            <a class="btn btn-secondary" href="{{ link.href }}">{{ link.label }}</a>
+            {% endfor %}
+          </div>
+          <p class="hint">PNG shows the first page; use PDF for long recipes.</p>
+        </div>
+      </details>
+
+      <details id="ai" class="menu-sub"{% if open_panel == 'ai' %} open{% endif %}>
+        <summary>AI</summary>
+        <div class="menu-sub-body">
+          <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/prompt">AI prompts</a>
+        </div>
+      </details>
+
+      <details id="details" class="menu-sub"{% if open_panel == 'details' %} open{% endif %}>
+        <summary>Details</summary>
+        <div class="menu-sub-body">
+          {% if open_panel == 'details' and form_error %}
+          <p class="form-error" role="alert">{{ form_error }}</p>
+          {% endif %}
+          <form id="details-form" class="details-form" method="post" action="/recipes/{{ recipe.recipe_id }}/details">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            {% set current_status = recipe_info.get('Status') or 'Untested' %}
+            {% set current_source_type = recipe_info.get('Source type', '') %}
+            {% set current_source_relation = recipe_info.get('Source relation', '') %}
+            <label>
+              Status
+              <select name="status">
+                {% for opt in status_values %}
+                <option value="{{ opt }}" {% if current_status == opt %}selected{% endif %}>{{ opt }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              Category
+              <input type="text" name="category" value="{{ recipe_info.get('Category', '') }}">
+            </label>
+            <label>
+              Tags
+              <input type="text" name="tags" value="{{ recipe_info.get('Tags', '') }}" placeholder="comma-separated">
+            </label>
+            <label>
+              Cookbooks
+              <input type="text" name="cookbooks" value="{{ recipe_info.get('Cookbooks', '') }}" placeholder="comma-separated">
+            </label>
+            <label>
+              Source type
+              <select id="details-source-type" name="source_type">
+                <option value="">None</option>
+                {% for opt in source_types %}
+                <option value="{{ opt }}" {% if current_source_type == opt %}selected{% endif %}>{{ opt }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            {% for form_name, info_label, allowed_types in source_detail_meta %}
+            <label data-source-types="{{ allowed_types }}">
+              {{ info_label }}
+              <input type="text" name="{{ form_name }}" value="{{ recipe_info.get(info_label, '') }}">
+            </label>
+            {% if form_name == 'source' %}
+            <label data-source-types="Video,Website">
+              Source relation
+              <select name="source_relation">
+                <option value="">None</option>
+                {% for opt in source_relations %}
+                <option value="{{ opt }}" {% if current_source_relation == opt %}selected{% endif %}>{{ opt }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            {% endif %}
+            {% endfor %}
+            <label class="checkbox-inline">
+              <input type="checkbox" name="private" value="yes" {% if recipe_info is defined and (recipe_info.get('Private') or '').strip().casefold() == 'yes' %}checked{% endif %}>
+              Private
+            </label>
+            <input type="hidden" name="private_form" value="1">
+            <div class="details-actions">
+              <button type="submit">Save details</button>
+            </div>
+          </form>
+        </div>
+      </details>
+
+      <details id="rate" class="menu-sub"{% if open_panel == 'rate' %} open{% endif %}>
+        <summary>Rate</summary>
+        <div class="menu-sub-body rate-panel">
+          {% if open_panel == 'rate' and form_error %}
+          <p class="form-error" role="alert">{{ form_error }}</p>
+          {% endif %}
+          <form class="rating-controls" method="post" action="/recipes/{{ recipe.recipe_id }}/rating">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            {% if rating_style == 'stars' %}
+            <span class="star-group">
+              {% for n in range(1, 6) %}
+              <button type="submit" class="rating-btn star-btn{% if n <= current_rating %} is-filled{% endif %}" name="rating" value="{{ 0 if current_rating == n else n }}" aria-pressed="{{ 'true' if current_rating == n else 'false' }}" aria-label="{{ n }} stars">{% if n <= current_rating %}★{% else %}☆{% endif %}</button>
+              {% endfor %}
+            </span>
+            {% else %}
+            <span class="flag-group">
+              <button type="submit" class="rating-btn{% if current_flag == 'Thumbs up' %} is-active{% endif %}" name="flag" value="{{ '' if current_flag == 'Thumbs up' else 'Thumbs up' }}" aria-pressed="{{ 'true' if current_flag == 'Thumbs up' else 'false' }}" aria-label="Thumbs up">👍</button>
+              <button type="submit" class="rating-btn{% if current_flag == 'Thumbs down' %} is-active{% endif %}" name="flag" value="{{ '' if current_flag == 'Thumbs down' else 'Thumbs down' }}" aria-pressed="{{ 'true' if current_flag == 'Thumbs down' else 'false' }}" aria-label="Thumbs down">👎</button>
+            </span>
+            {% endif %}
+          </form>
+          <form class="review-form" method="post" action="/recipes/{{ recipe.recipe_id }}/rating">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="text" name="review" maxlength="{{ review_max_chars }}" value="{{ current_review }}" placeholder="Short note on how it turned out..." aria-label="Review">
+            <button type="submit">Save</button>
+          </form>
+          <form class="rating-style-form" method="post" action="/preferences/rating-style">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="next" value="{{ rating_style_next }}">
+            <span class="hint">Rating style:</span>
+            <button type="submit" name="rating_style" value="like" class="rating-style-btn{% if rating_style == 'like' %} is-active{% endif %}" aria-pressed="{{ 'true' if rating_style == 'like' else 'false' }}">Like</button>
+            <button type="submit" name="rating_style" value="stars" class="rating-style-btn{% if rating_style == 'stars' %} is-active{% endif %}" aria-pressed="{{ 'true' if rating_style == 'stars' else 'false' }}">Stars</button>
+          </form>
+        </div>
+      </details>
+
+      <details id="made-history" class="menu-sub"{% if open_panel == 'made-history' %} open{% endif %}>
+        <summary>Made history</summary>
+        <div class="menu-sub-body made-panel">
+          <p class="made-summary">
+            {% if made_count == 0 %}Not made yet{% elif made_count == 1 %}Made once, last <time datetime="{{ made_last_iso }}">{{ made_last_display }}</time>{% else %}Made {{ made_count }} times, last <time datetime="{{ made_last_iso }}">{{ made_last_display }}</time>{% endif %}
+          </p>
+          {% if open_panel == 'made-history' and form_error %}
+          <p class="form-error" role="alert">{{ form_error }}</p>
+          {% endif %}
+          <form class="made-past-form" method="post" action="/recipes/{{ recipe.recipe_id }}/made">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="menu" value="made-history">
+            <label>
+              Add a past date
+              <input type="date" name="made_on" max="{{ today_iso }}">
+            </label>
+            <button type="submit">Add</button>
+          </form>
+          {% if made_entries %}
+          <ul class="made-list">
+            {% for entry in made_entries %}
+            <li><time datetime="{{ entry.iso }}">{{ entry.display }}</time></li>
+            {% endfor %}
+          </ul>
+          <form class="made-undo-form" method="post" action="/recipes/{{ recipe.recipe_id }}/made/undo">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn-secondary">Undo last entry</button>
+          </form>
+          {% endif %}
+        </div>
+      </details>
+
+      <details id="story-edit" class="menu-sub"{% if open_panel == 'story-edit' %} open{% endif %}>
+        <summary>{% if has_story %}Edit story{% else %}Add story{% endif %}</summary>
+        <div class="menu-sub-body">
+          {% if open_panel == 'story-edit' and form_error %}
+          <p class="form-error" role="alert">{{ form_error }}</p>
+          {% endif %}
+          <form class="story-form" method="post" action="/recipes/{{ recipe.recipe_id }}/story">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label>
+              <span class="hint">Story (plain text; leave blank to clear)</span>
+              <textarea name="story" rows="4">{{ story_textarea }}</textarea>
+            </label>
+            <div class="form-actions">
+              <button type="submit">Save story</button>
+            </div>
+          </form>
+        </div>
+      </details>
+
+      <details id="picture-edit" class="menu-sub"{% if open_panel == 'picture-edit' %} open{% endif %}>
+        <summary>{% if has_managed_pictures %}Edit pictures{% else %}Add picture{% endif %}</summary>
+        <div class="menu-sub-body">
+          {% if open_panel == 'picture-edit' and form_error %}
+          <p class="form-error" role="alert">{{ form_error }}</p>
+          {% endif %}
+          {% if has_managed_pictures %}
+          <div class="picture-manage-list">
+            {% for pic in picture_items %}
+              {% if pic.managed %}
+              <div class="picture-manage-item">
+                <span class="hint">{% if pic.is_lead %}Lead photo{% else %}Photo {{ loop.index }}{% endif %}</span>
+                <div class="picture-card-actions">
+                  {% if not pic.is_lead %}
+                  <form method="post" action="/recipes/{{ recipe.recipe_id }}/pictures/lead">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="path" value="{{ pic.path }}">
+                    <button type="submit" class="btn-secondary">Make lead</button>
+                  </form>
+                  {% endif %}
+                  <form method="post" action="/recipes/{{ recipe.recipe_id }}/pictures/delete">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="path" value="{{ pic.path }}">
+                    <button type="submit" class="btn-secondary">Delete</button>
+                  </form>
+                </div>
+              </div>
+              {% endif %}
+            {% endfor %}
+          </div>
+          {% endif %}
+          <form class="picture-upload-form" method="post" action="/recipes/{{ recipe.recipe_id }}/pictures" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label>
+              Add pictures
+              <input type="file" name="file" accept="image/jpeg,image/png,image/webp" multiple>
+            </label>
+            <button type="submit">Upload</button>
+          </form>
+        </div>
+      </details>
+
+      <form class="pictures-toggle-form" method="post" action="/preferences/pictures">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="next" value="{{ pictures_toggle_next }}">
+        <input type="hidden" name="show_pictures" value="{{ '0' if show_pictures else '1' }}">
+        <button type="submit" class="menu-item menu-item-btn" aria-pressed="{{ 'true' if show_pictures else 'false' }}">Show pictures: {{ 'On' if show_pictures else 'Off' }}</button>
+      </form>
+
+      <form method="post" action="/shopping/add">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="recipe_id" value="{{ recipe.recipe_id }}">
+        <input type="hidden" name="scale" value="{{ scale_input }}">
+        <button type="submit" class="menu-item menu-item-btn">Add to shopping list</button>
+      </form>
+      <a class="menu-item" href="/shopping">Shopping list{% if shopping_count is defined and shopping_count() %} ({{ shopping_count() }}){% endif %}</a>
+      <a class="menu-item" href="/top">Top 10</a>
+      <a class="menu-item" href="/pantry">Pantry</a>
+      <a class="menu-item" href="/import">Import</a>
+      <a class="menu-item" href="/sheet">Sheet</a>
+      <a class="menu-item" href="/settings">Settings</a>
+    </div>
+  </details>
+</nav>
+{% endblock %}
+{% block content %}
+<div class="recipe-title-row">
+  <h1>{{ recipe.title }}{% if recipe_info is defined and recipe_info.get('Version') %} ({{ recipe_info.get('Version') }}){% endif %}</h1>
+  {% if rating_mark %}
+  {% set rating_tooltip = current_review or "No reason given" %}
+  <span title="{{ rating_tooltip }}" class="recipe-rating-mark{% if rating_style == 'stars' %} is-stars{% endif %}" aria-label="{{ rating_mark_label }}">{{ rating_mark }}</span>
+  {% endif %}
+  <a class="btn cook-now" href="/recipes/{{ recipe.recipe_id }}/cook{% if units_param %}?units={{ units_param }}{% endif %}">Start cooking</a>
+  <form id="made" class="made-quick-form" method="post" action="/recipes/{{ recipe.recipe_id }}/made">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-secondary made-quick-btn">+ Made it</button>
+  </form>
+</div>
+
+{% if variant_of_id %}
+<div class="variant-banner">
+  Variant of
+  {% if original_recipe %}
+    <a href="/recipes/{{ variant_of_id }}">{{ original_recipe.title }}{% if original_recipe.info is defined and original_recipe.info.get('Version') %} ({{ original_recipe.info.get('Version') }}){% endif %}</a>
+  {% else %}
+    {{ variant_of_id }}
+  {% endif %}
+  {% if variant_label_text %}({{ variant_label_text }}){% endif %}
+</div>
+{% endif %}
+
+{% if is_scaled %}
+<div id="scale-banner" class="scale-banner">
+  <p>
+    <strong>Scaled ×{{ factor_display }}</strong>
+    {% if original_servings %}
+      {% if servings_scaled %}
+        — Servings: {{ original_servings }} → {{ scaled_servings }}
+      {% else %}
+        — Servings: {{ original_servings }} (not scaled)
+      {% endif %}
+    {% endif %}
+    — original unchanged.
+    <a href="/recipes/{{ recipe.recipe_id }}">Show unscaled original</a>
+  </p>
+  <p>Times, temperatures, and pan sizes in the steps are not scaled.</p>
+</div>
+{% endif %}
+
+<div class="recipe-top"{% if not showing_pictures %} data-no-pictures="1"{% endif %}>
+  <div class="recipe-lead">
+    <section id="ingredients">
+      <h2>Ingredients</h2>
+      <p class="units-control">Units: {% if units_links is defined and units_links and units %}<a href="{{ units_links['original'] }}">Original</a>{% else %}Original{% endif %} · {% if units is defined and units == 'metric' %}Metric{% elif units_links is defined and units_links %}<a href="{{ units_links['metric'] }}">Metric</a>{% else %}Metric{% endif %} · {% if units is defined and units == 'us' %}US{% elif units_links is defined and units_links %}<a href="{{ units_links['us'] }}">US</a>{% else %}US{% endif %}</p>
+      {% for label, group_items in ingredient_sections %}
+        {% if label is not none %}
+        <h3>{{ label }}</h3>
+        {% endif %}
+        <div class="table-wrap table-wrap-plain">
+          <table class="ing-table">
+            <thead>
+              <tr>
+                {% if ing_cols.amount %}<th>Amount</th>{% endif %}
+                {% if ing_cols.unit %}<th>Unit</th>{% endif %}
+                <th>Ingredient</th>
+                {% if ing_cols.preparation %}<th>Preparation</th>{% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for ing in group_items %}
+              <tr data-name="{{ ing.name }}" data-amount="{{ ing.amount or '' }}" data-scale="{{ ing.scale_status }}"{% if ing.approximate %} data-approx="1"{% endif %}>
+                {% if ing_cols.amount %}
+                <td class="num">
+                  {%- if is_scaled and ing.approximate -%}
+                    ≈ {{ ing.amount }}
+                  {%- elif is_scaled and ing.scale_status == 'unscalable' -%}
+                    {{ ing.amount }} <span class="not-scaled-marker">(not scaled)</span>
+                  {%- else -%}
+                    {{ ing.amount or '' }}
+                  {%- endif -%}
+                </td>
+                {% endif %}
+                {% if ing_cols.unit %}<td>{{ ing.unit or '' }}</td>{% endif %}
+                <td>{{ ing.name }}</td>
+                {% if ing_cols.preparation %}<td>{{ ing.preparation or '' }}</td>{% endif %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endfor %}
+      {% if units_converted %}<p class="hint units-hint">{% if units_from_saved %}Shown in {% if units == 'metric' %}metric{% else %}US{% endif %} (your saved setting). Choose Original to see it as written.{% else %}Converted for display; the saved recipe is unchanged.{% endif %}</p>{% endif %}
+    </section>
+  </div>
+
+  <aside class="recipe-side">
+    <section id="pictures"{% if not showing_pictures and not has_legacy_pictures %} hidden{% endif %}>
+      {% if showing_pictures %}
+        {% for pic in picture_items %}
+          {% if pic.is_lead and pic.managed %}
+          <img src="{{ pic.url }}" alt="{{ recipe.title }}{% if recipe_info is defined and recipe_info.get('Version') %} ({{ recipe_info.get('Version') }}){% endif %}" class="recipe-picture-lead">
+          {% endif %}
+        {% endfor %}
+        {% set extra_managed = picture_items | selectattr('managed') | rejectattr('is_lead') | list %}
+        {% if extra_managed %}
+        <div class="picture-thumbs">
+          {% for pic in extra_managed %}
+          <img src="{{ pic.url }}" alt="{{ recipe.title }}{% if recipe_info is defined and recipe_info.get('Version') %} ({{ recipe_info.get('Version') }}){% endif %} (photo {{ loop.index + 1 }})" class="recipe-picture-thumb">
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endif %}
+      {% for pic in picture_items %}
+        {% if not pic.managed %}
+        <p class="picture-legacy"><code>{{ pic.path }}</code></p>
+        {% endif %}
+      {% endfor %}
+    </section>
+
+    <details id="info">
+      <summary>Recipe info</summary>
+      <table class="info-table">
+        <tbody>
+          {% for field_name, field_value in info_rows %}
+          <tr>
+            <th>{{ field_name }}</th>
+            <td>{{ field_value }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </details>
+  </aside>
+</div>
+
+{% if original_recipe %}
+<section id="changes">
+  <h2>Ingredient changes</h2>
+  {% if ingredient_changes %}
+  <ul class="changes-list">
+    {% for ch in ingredient_changes %}
+    <li>
+      {% if ch.kind == "added" %}
+        <span class="change-added">Added:</span> {{ ch.name }}{% if ch.after %} ({{ ch.after }}){% endif %}
+      {% elif ch.kind == "removed" %}
+        <span class="change-removed">Removed:</span> {{ ch.name }}{% if ch.before %} ({{ ch.before }}){% endif %}
+      {% else %}
+        <span class="change-changed">Changed:</span> {{ ch.name }}: {{ ch.before or '—' }} → {{ ch.after or '—' }}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No ingredient changes.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if conversion_text %}
+<aside id="origin-box" class="origin-box" role="note" aria-label="Origin">
+  <strong>Origin:</strong> This recipe was converted from another form.
+  {{ conversion_text }}
+  Something may have changed in the conversion.
+  {% if needs_review %}It is marked <em>Needs review</em>: compare it with your original before relying on it.{% endif %}
+</aside>
+{% endif %}
+
+<section id="instructions">
+  <h2>Instructions</h2>
+  {% for label, group_steps in instruction_sections %}
+    {% if label is not none %}
+    <h3>{{ label }}</h3>
+    {% endif %}
+    <ol>
+      {% for step in group_steps %}
+      <li>{{ step }}</li>
+      {% endfor %}
+    </ol>
+  {% endfor %}
+</section>
+
+{% if has_notes %}
+<section id="notes">
+  <h2>Notes</h2>
+  <div class="prose">{{ recipe.notes }}</div>
+</section>
+{% endif %}
+
+{% if sous_vide_check %}
+<section id="sous-vide-check" data-status="{{ sous_vide_check.status }}">
+  <h2>Sous vide check (USDA FSIS table)</h2>
+  <ul>
+    {% for message in sous_vide_check.messages %}
+    <li>{{ message }}</li>
+    {% endfor %}
+  </ul>
+  <p class="hint">{{ sous_vide_check.citation }}</p>
+  <form method="get" action="/recipes/{{ recipe.recipe_id }}">
+    {% if scale_input %}<input type="hidden" name="scale" value="{{ scale_input }}">{% endif %}
+    {% if servings_input %}<input type="hidden" name="servings" value="{{ servings_input }}">{% endif %}
+    <label>
+      Main protein (for sous vide)
+      <select name="protein">
+        <option value="">Choose...</option>
+        {% for key, label in proteins.items() %}
+        <option value="{{ key }}" {% if sous_vide_check.protein == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Check</button>
+  </form>
+</section>
+{% endif %}
+
+{% if has_story %}
+<section id="story">
+  <details id="story-disclosure" class="story-disclosure"{% if not story_closed %} open{% endif %}>
+    <summary class="story-summary">
+      <h2>Story</h2>
+      <span class="story-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="prose">{{ recipe.story }}</div>
+  </details>
+</section>
+{% endif %}
+
+{% if has_source_section %}
+<section id="source">
+  <h2>Source</h2>
+  {% if source_text %}
+  <p class="source-line">{{ source_label }}: {% if source_href %}<a href="{{ source_href }}" rel="noopener noreferrer" target="_blank">{{ source_text }}</a>{% else %}{{ source_text }}{% endif %}</p>
+  {% endif %}
+  {% if has_source_note %}
+  <blockquote class="source-note"><strong>Source note:</strong> {{ recipe.source_note }}</blockquote>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if variants %}
+<section id="variants">
+  <h2>Variants</h2>
+  <ul>
+    {% for v in variants %}
+    <li><a href="/recipes/{{ v.recipe_id }}">{{ v.title }}{% if v.version is defined and v.version %} ({{ v.version }}){% endif %}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<script>
+  (function () {
+    var select = document.getElementById("details-source-type");
+    var form = document.getElementById("details-form");
+    if (select && form) {
+      function syncFollowUps() {
+        var chosen = select.value;
+        form.querySelectorAll("[data-source-types]").forEach(function (el) {
+          if (!chosen) {
+            el.hidden = false;
+            return;
+          }
+          var allowed = el.getAttribute("data-source-types").split(",");
+          el.hidden = allowed.indexOf(chosen) === -1;
+        });
+      }
+      select.addEventListener("change", syncFollowUps);
+      syncFollowUps();
+    }
+
+    var menu = document.getElementById("menu");
+    var menuCloseForm = document.getElementById("menu-close-form");
+    function stripMenuState() {
+      if (!window.history || !window.history.replaceState || !menuCloseForm) {
+        return;
+      }
+      var closeUrl = menuCloseForm.getAttribute("data-close-url");
+      var basePath = menuCloseForm.getAttribute("action");
+      var params = new URLSearchParams(window.location.search);
+      if (
+        closeUrl &&
+        (window.location.pathname !== basePath ||
+          params.has("menu") ||
+          (menu && menu.dataset.scaleError === "1"))
+      ) {
+        window.history.replaceState(null, "", closeUrl);
+      }
+    }
+    if (menu && menuCloseForm) {
+      menuCloseForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        menu.open = false;
+        stripMenuState();
+      });
+    }
+    if (menu) {
+      menu.addEventListener("toggle", function () {
+        if (!menu.open) {
+          stripMenuState();
+        }
+      });
+    }
+
+    var storyDetails = document.getElementById("story-disclosure");
+    if (storyDetails) {
+      storyDetails.addEventListener("toggle", function () {
+        if (storyDetails.open) {
+          document.cookie = "story_closed=; path=/; max-age=0; SameSite=Lax";
+        } else {
+          document.cookie = "story_closed=1; path=/; max-age=31536000; SameSite=Lax";
+        }
+      });
+    }
+  })();
+</script>
+{% endblock %}

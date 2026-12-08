@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Import files - Recipeinator{% endblock %}
+{% block content %}
+<h1>Import from files</h1>
+{% if problems %}
+<div class="errors" role="alert"><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+{% endif %}
+{% if saved %}<p>Saved: {% for id in saved %}<a href="/recipes/{{ id }}">{{ id }}</a> {% endfor %}</p>{% endif %}
+{% for item in unread %}
+<section><h2>{{ item.name }}</h2><p>No recipe was built: {{ item.detail }}.</p>
+{% if item.text %}<textarea class="md-editor" rows="10" readonly aria-label="Text read from {{ item.name }}">{{ item.text }}</textarea>
+<p>You can paste this into the AI tidy-up on the <a href="/import">Import</a> page.</p>{% endif %}</section>
+{% endfor %}
+{% if recipes %}
+<p>Check every amount against the original before saving.</p>
+<form method="post" action="/import/files/save">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="count" value="{{ recipes|length }}">
+  {% for markdown in recipes %}
+  <p><label><input type="checkbox" name="keep-{{ loop.index0 }}" value="1" checked> Save this one</label><br>
+    <textarea class="md-editor" name="markdown-{{ loop.index0 }}" rows="22" aria-label="Recipe {{ loop.index }}">{{ markdown }}</textarea></p>
+  {% endfor %}
+  <div class="form-actions"><button type="submit">Save selected recipes</button></div>
+</form>
+<p><a href="/import/photo">Import more files</a></p>
+{% else %}
+<p>Photos, Word, RTF, PDF and text files. Nothing is saved until you check it.</p>
+<form method="post" action="/import/photo" enctype="multipart/form-data" data-busy="Reading your files. A photo can take a minute or two with the AI on this computer. Keep this page open.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if warning %}
+  <div class="warning-box"><p>{{ warning }}</p>
+    <input type="hidden" name="confirm_cloud" value="1">
+    <label><input type="checkbox" name="remember" value="1"> Don't ask again for {{ warning_host }}</label></div>
+  {% endif %}
+  <p><label for="photo">Files:</label><br>
+    <input id="photo" type="file" name="photo" accept="{{ accept }}" multiple required></p>
+  <p><label for="reader">Read photos and untidy text with:</label><br>
+    <select id="reader" name="reader">
+      {% for o in options %}<option value="{{ o.id }}"{% if o.id == selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+    </select></p>
+  <div class="form-actions"><button type="submit">Read files</button></div>
+</form>
+{% endif %}
+{% endblock %}

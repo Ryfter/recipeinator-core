@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ recipe.title }} — Print</title>
+  <style>
+    {% if size == 'card' %}
+    @page {
+      size: 6in 4in;
+      margin: 0.25in 0.28in 0.32in 0.28in;
+      @bottom-right {
+        content: "Card " counter(page);
+        font-size: 7.5pt;
+        color: #555;
+      }
+    }
+    {% elif size == 'half' %}
+    @page {
+      size: 5.5in 8.5in;
+      margin: 0.4in 0.4in 0.5in 0.4in;
+      @bottom-right {
+        content: "Page " counter(page);
+        font-size: 8.5pt;
+        color: #555;
+      }
+    }
+    {% else %}
+    @page {
+      size: 8.5in 11in;
+      margin: 0.6in 0.6in 0.65in 0.6in;
+      @bottom-right {
+        content: "Page " counter(page);
+        font-size: 9pt;
+        color: #555;
+      }
+    }
+    {% endif %}
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      color: #000;
+      background: #fff;
+    }
+
+    /* Screen-only preview layout and toolbar */
+    .no-print {
+      background: #f4f6f8;
+      border-bottom: 1px solid #d0d7de;
+      padding: 0.65rem 1rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      color: #1c2024;
+    }
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.45rem;
+      margin-bottom: 0.35rem;
+    }
+    .toolbar-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.3rem;
+      margin-right: 0.5rem;
+    }
+    .toolbar-btn {
+      display: inline-block;
+      padding: 0.3rem 0.65rem;
+      border: 1px solid #1d5d8f;
+      border-radius: 4px;
+      background: #1d5d8f;
+      color: #fff;
+      font: inherit;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .toolbar-link {
+      display: inline-block;
+      padding: 0.25rem 0.55rem;
+      border: 1px solid #c6cdd5;
+      border-radius: 4px;
+      background: #fff;
+      color: #1c2024;
+      text-decoration: none;
+    }
+    .toolbar-link.active {
+      background: #e1eef9;
+      border-color: #1d5d8f;
+      font-weight: 600;
+    }
+    .toolbar-help {
+      margin: 0;
+      color: #4a5560;
+      font-size: 12px;
+    }
+
+    .recipe-sheet {
+      display: block;
+      margin: 0 auto;
+    }
+
+    @media screen {
+      body {
+        background: #e9edf1;
+      }
+      .recipe-sheet {
+        background: #fff;
+        margin: 1rem auto 2rem;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+      }
+      body.size-card .recipe-sheet {
+        max-width: 6in;
+        padding: 0.25in 0.28in;
+      }
+      body.size-half .recipe-sheet {
+        max-width: 5.5in;
+        padding: 0.4in;
+      }
+      body.size-full .recipe-sheet {
+        max-width: 8.5in;
+        padding: 0.6in;
+      }
+    }
+
+    @media print {
+      .no-print {
+        display: none;
+      }
+      body {
+        background: #fff;
+      }
+      .recipe-sheet {
+        margin: 0;
+        padding: 0;
+        max-width: none;
+        box-shadow: none;
+      }
+    }
+
+    /* Screenshot / render layout: exactly one printed page */
+    body.render-pdf {
+      background: #fff;
+    }
+    body.render-png {
+      background: #fff;
+    }
+    body.render-png .recipe-sheet {
+      background: #fff;
+      margin: 0;
+      box-shadow: none;
+      max-width: none;
+    }
+    body.render-png.size-card .recipe-sheet {
+      width: 6in;
+      min-height: 4in;
+      padding: 0.25in 0.28in 0.32in 0.28in;
+    }
+    body.render-png.size-half .recipe-sheet {
+      width: 5.5in;
+      min-height: 8.5in;
+      padding: 0.4in 0.4in 0.5in 0.4in;
+    }
+    body.render-png.size-full .recipe-sheet {
+      width: 8.5in;
+      min-height: 11in;
+      padding: 0.6in 0.6in 0.65in 0.6in;
+    }
+
+    /* Typography by size (card >= 8pt) */
+    body.size-card .recipe-sheet {
+      font-size: 8.5pt;
+      line-height: 1.3;
+    }
+    body.size-card h1 { font-size: 13pt; margin: 0 0 0.2rem; }
+    body.size-card h2 { font-size: 10pt; margin: 0.45rem 0 0.2rem; }
+    body.size-card h3 { font-size: 9pt; margin: 0.3rem 0 0.15rem; }
+
+    body.size-half .recipe-sheet {
+      font-size: 9.5pt;
+      line-height: 1.38;
+    }
+    body.size-half h1 { font-size: 15pt; margin: 0 0 0.3rem; }
+    body.size-half h2 { font-size: 11.5pt; margin: 0.6rem 0 0.25rem; }
+    body.size-half h3 { font-size: 10pt; margin: 0.4rem 0 0.2rem; }
+
+    body.size-full .recipe-sheet {
+      font-size: 10.5pt;
+      line-height: 1.45;
+    }
+    body.size-full h1 { font-size: 18pt; margin: 0 0 0.35rem; }
+    body.size-full h2 { font-size: 13pt; margin: 0.8rem 0 0.35rem; }
+    body.size-full h3 { font-size: 11pt; margin: 0.5rem 0 0.25rem; }
+
+    /* Paged-media flow rules: keep normal block flow, never clip or squeeze */
+    h1, h2, h3 {
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    table.ing-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 0.35rem;
+    }
+    table.ing-table thead {
+      display: table-header-group;
+    }
+    table.ing-table tbody tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    table.ing-table th,
+    table.ing-table td {
+      padding: 0.15rem 0.35rem 0.15rem 0;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.ing-table td.num {
+      text-align: right;
+      white-space: nowrap;
+      padding-right: 0.45rem;
+    }
+    ol.steps {
+      margin: 0.2rem 0 0.45rem;
+      padding-left: 1.35rem;
+    }
+    ol.steps li {
+      margin-bottom: 0.22rem;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .meta-line {
+      margin: 0 0 0.35rem;
+      font-size: 0.92em;
+    }
+    .meta-item {
+      display: inline-block;
+      margin-right: 0.75rem;
+    }
+    .scale-note {
+      margin: 0 0 0.35rem;
+      font-size: 0.9em;
+      font-style: italic;
+    }
+    .not-scaled-marker {
+      font-size: 0.85em;
+      font-style: italic;
+    }
+    .prose-block {
+      margin: 0.2rem 0 0.45rem;
+      white-space: pre-wrap;
+    }
+    .print-picture {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      margin: 0.3rem auto 0.45rem;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    body.size-card .print-picture { max-height: 1.5in; }
+    body.size-half .print-picture { max-height: 2.5in; }
+    body.size-full .print-picture { max-height: 3.5in; }
+    blockquote.source-note {
+      margin: 0.5rem 0 0;
+      padding: 0.3rem 0.6rem;
+      border-left: 2px solid #888;
+      font-size: 0.92em;
+      white-space: pre-wrap;
+    }
+
+    /* Plain style */
+    body.style-plain .recipe-sheet {
+      font-family: Georgia, "Times New Roman", Times, serif;
+      color: #000;
+    }
+    body.style-plain .recipe-header {
+      border-bottom: 1.5px solid #000;
+      padding-bottom: 0.25rem;
+      margin-bottom: 0.4rem;
+    }
+    body.style-plain h2 {
+      border-bottom: 0.75px solid #555;
+      padding-bottom: 0.1rem;
+    }
+    body.style-plain table.ing-table th {
+      border-bottom: 1px solid #333;
+      font-weight: 700;
+    }
+    body.style-plain table.ing-table td {
+      border-bottom: 0.5px solid #ccc;
+    }
+    body.style-plain .cute-divider {
+      display: none;
+    }
+
+    /* Cute style */
+    body.style-cute .recipe-sheet {
+      font-family: "Avenir Next", "Trebuchet MS", "Segoe UI", sans-serif;
+      color: #1a1a1a;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    body.style-cute .recipe-header {
+      background: #fdf3e7;
+      border: 1.5px solid #d9a5b3;
+      border-radius: 10px;
+      padding: 0.45rem 0.65rem;
+      margin-bottom: 0.45rem;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    body.style-cute h1 {
+      font-family: "Chalkboard SE", "Comic Neue", "Segoe Print", "Bradley Hand", cursive;
+      color: #5b2c3d;
+    }
+    body.style-cute h2 {
+      font-family: "Chalkboard SE", "Comic Neue", "Segoe Print", "Bradley Hand", cursive;
+      color: #5b2c3d;
+      border-bottom: 1.5px dashed #d9a5b3;
+      padding-bottom: 0.1rem;
+    }
+    body.style-cute h3 {
+      color: #6c3b4c;
+    }
+    body.style-cute .kitchen-byline {
+      font-family: "Chalkboard SE", "Comic Neue", "Segoe Print", "Bradley Hand", cursive;
+      font-size: 0.95em;
+      color: #6c3b4c;
+      margin: 0.1rem 0 0.2rem;
+    }
+    body.style-cute .cute-divider {
+      text-align: center;
+      color: #c27d92;
+      font-size: 0.9em;
+      letter-spacing: 0.35em;
+      margin: 0.3rem 0;
+    }
+    body.style-cute table.ing-table th {
+      background: #faf0f3;
+      border-bottom: 1.5px solid #d9a5b3;
+      padding-left: 0.25rem;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    body.style-cute table.ing-table td {
+      border-bottom: 0.5px dotted #d9a5b3;
+    }
+    body.style-cute blockquote.source-note {
+      background: #fdf8f2;
+      border-left: 3px solid #d9a5b3;
+      border-radius: 0 6px 6px 0;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+  </style>
+</head>
+<body class="print-page size-{{ size }} style-{{ style }}{% if render_mode %} render-{{ render_mode }}{% endif %}">
+  {% if not render_mode %}
+  <div class="no-print">
+    <div class="toolbar-row">
+      <button type="button" class="toolbar-btn" onclick="window.print()">Print / Save as PDF</button>
+      <a class="toolbar-link" href="{{ back_href }}">Back to recipe</a>
+      <span class="toolbar-group">
+        <strong>Size:</strong>
+        {% for opt in size_links %}
+        <a class="toolbar-link{% if opt.active %} active{% endif %}" href="{{ opt.href }}">{{ opt.label }}</a>
+        {% endfor %}
+      </span>
+      <span class="toolbar-group">
+        <strong>Style:</strong>
+        {% for opt in style_links %}
+        <a class="toolbar-link{% if opt.active %} active{% endif %}" href="{{ opt.href }}">{{ opt.label }}</a>
+        {% endfor %}
+      </span>
+      {% if picture_toggle_link %}
+      <span class="toolbar-group">
+        <a class="toolbar-link{% if show_picture %} active{% endif %}" href="{{ picture_toggle_link.href }}">{{ picture_toggle_link.label }}</a>
+      </span>
+      {% endif %}
+      <span class="toolbar-group">
+        <a class="toolbar-link" href="{{ download_pdf_href }}">Download PDF</a>
+        <a class="toolbar-link" href="{{ download_png_href }}">Download PNG</a>
+      </span>
+    </div>
+    <p class="toolbar-help">
+      In the print dialog, choose paper size (4x6, half letter, or letter) and &ldquo;Save as PDF&rdquo;, margins &ldquo;Default&rdquo;, scale 100%; long recipes continue on the next card. PNG shows the first page; use PDF for long recipes.
+    </p>
+  </div>
+  {% endif %}
+
+  <main class="recipe-sheet">
+    <header class="recipe-header">
+      <h1>{{ recipe.title }}</h1>
+      {% if shared_by %}
+        {% if style == 'cute' %}
+        <p class="kitchen-byline">From the kitchen of {{ shared_by }}</p>
+        {% else %}
+        <p class="meta-line">Shared by: {{ shared_by }}</p>
+        {% endif %}
+      {% endif %}
+      {% if is_scaled %}
+      <p class="scale-note">Scaled ×{{ factor_display }} (step times, temperatures, and pan sizes not scaled)</p>
+      {% endif %}
+      {% if meta_items %}
+      <div class="meta-line">
+        {% for label, value in meta_items %}
+        <span class="meta-item"><strong>{{ label }}:</strong> {{ value }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </header>
+
+    {% if print_picture_url %}
+    <img class="print-picture" src="{{ print_picture_url }}" alt="{{ recipe.title }}">
+    {% endif %}
+
+    {% if size == 'full' and recipe.story %}
+    <section>
+      <h2>Story</h2>
+      <div class="prose-block">{{ recipe.story }}</div>
+    </section>
+    {% endif %}
+
+    <section>
+      <h2>Ingredients</h2>
+      {% for label, group_items in ingredient_sections %}
+        {% if label is not none %}
+        <h3>{{ label }}</h3>
+        {% endif %}
+        <table class="ing-table">
+          <thead>
+            <tr>
+              <th>Amount</th>
+              <th>Unit</th>
+              <th>Ingredient</th>
+              <th>Preparation</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ing in group_items %}
+            <tr data-name="{{ ing.name }}" data-amount="{{ ing.amount or '' }}"{% if is_scaled %} data-scale="{{ ing.scale_status }}"{% if ing.approximate %} data-approx="1"{% endif %}{% endif %}>
+              <td class="num">
+                {%- if is_scaled and ing.approximate -%}
+                  ≈ {{ ing.amount }}
+                {%- elif is_scaled and ing.scale_status == 'unscalable' -%}
+                  {{ ing.amount }} <span class="not-scaled-marker">(not scaled)</span>
+                {%- else -%}
+                  {{ ing.amount or '' }}
+                {%- endif -%}
+              </td>
+              <td>{{ ing.unit or '' }}</td>
+              <td>{{ ing.name }}</td>
+              <td>{{ ing.preparation or '' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endfor %}
+      {% if units_converted %}<p class="hint">Converted for display; the saved recipe is unchanged.</p>{% endif %}
+    </section>
+
+    <div class="cute-divider" aria-hidden="true">✦ ❧ ✦</div>
+
+    <section>
+      <h2>Instructions</h2>
+      {% for label, group_steps in instruction_sections %}
+        {% if label is not none %}
+        <h3>{{ label }}</h3>
+        {% endif %}
+        <ol class="steps">
+          {% for step in group_steps %}
+          <li>{{ step }}</li>
+          {% endfor %}
+        </ol>
+      {% endfor %}
+    </section>
+
+    {% if recipe.notes %}
+    <section>
+      <h2>Notes</h2>
+      <div class="prose-block">{{ recipe.notes }}</div>
+    </section>
+    {% endif %}
+
+    {% if size == 'full' and recipe.source_note %}
+    <blockquote class="source-note"><strong>Source note:</strong> {{ recipe.source_note }}</blockquote>
+    {% endif %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Random pick — Recipeinator{% endblock %}
+{% block content %}
+<h1>Random pick</h1>
+
+<form method="get" action="/suggest/random">
+  <fieldset>
+    <legend>Pool</legend>
+    <label><input type="radio" name="pool" value="any" {% if pool == "any" %}checked{% endif %}> Anything</label>
+    <label><input type="radio" name="pool" value="never" {% if pool == "never" %}checked{% endif %}> Never made</label>
+    <label><input type="radio" name="pool" value="made" {% if pool == "made" %}checked{% endif %}> Made before</label>
+    <label><input type="radio" name="pool" value="top" {% if pool == "top" %}checked{% endif %}> 4 stars and up</label>
+  </fieldset>
+
+  <p>
+    <label for="have">Ingredients, separated by commas, e.g. chicken, rice</label>
+    <input type="text" name="have" id="have" placeholder="Ingredients, separated by commas, e.g. chicken, rice" value="{{ have }}">
+  </p>
+
+  <fieldset>
+    <legend>Ingredients</legend>
+    <label><input type="radio" name="match" value="all" {% if match == "all" %}checked{% endif %}> Must use all</label>
+    <label><input type="radio" name="match" value="any" {% if match == "any" %}checked{% endif %}> Any of them</label>
+  </fieldset>
+
+  <button type="submit">Pick</button>
+</form>
+
+{% if not submitted %}
+<p class="muted">Choose a pool and ingredients, then pick one at random.</p>
+{% elif picked %}
+<section class="random-pick-result card">
+  <h2><a href="/recipes/{{ picked_id }}">{{ picked_title }}</a></h2>
+  <p><a href="/recipes/{{ picked_id }}/cook">Cook mode</a></p>
+  {% if reason %}<p class="muted">{{ reason }}</p>{% endif %}
+  <p><a href="{{ pick_again_url }}">Pick again</a></p>
+</section>
+{% else %}
+<p class="empty-state">No recipes match those choices. Try a wider pool or fewer ingredients.</p>
+{% endif %}
+
+<p><a href="/suggest">Back to suggestions</a></p>
+{% endblock %}

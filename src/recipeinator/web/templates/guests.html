@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Guests — Recipeinator{% endblock %}
+{% block content %}
+<h1>Guests</h1>
+
+{% if error %}
+<p class="form-error" role="alert">{{ error }}</p>
+{% endif %}
+{% if message %}
+<p>{{ message }}</p>
+{% endif %}
+
+{% if confirm_delete_id %}
+<section id="confirm-delete">
+  <h2>Confirm delete</h2>
+  <p>Confirm deleting {{ confirm_delete_guest.name if confirm_delete_guest else "this guest" }}?</p>
+  <form method="post" action="/guests/delete">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="id" value="{{ confirm_delete_id }}">
+    <input type="hidden" name="confirm" value="1">
+    <button type="submit">Confirm delete</button>
+  </form>
+</section>
+{% endif %}
+
+{% if confirm_update_id and pending_update %}
+<section id="confirm-update">
+  <h2>Confirm update</h2>
+  <p>Confirm removing an allergy from {{ pending_update.name }}?</p>
+  <form method="post" action="/guests/update">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="id" value="{{ pending_update.id }}">
+    <input type="hidden" name="confirm" value="1">
+    <input type="hidden" name="name" value="{{ pending_update.name }}">
+    <textarea hidden name="allergies">{{ pending_update.allergies }}</textarea>
+    <textarea hidden name="dislikes">{{ pending_update.dislikes }}</textarea>
+    <textarea hidden name="note">{{ pending_update.note }}</textarea>
+    <button type="submit">Confirm update</button>
+  </form>
+</section>
+{% endif %}
+
+{% if not check_mode %}
+<section id="add-guest">
+  <h2>Add guest</h2>
+  <form method="post" action="/guests/add">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      Name
+      <input type="text" name="name" maxlength="80" required>
+    </label>
+    <label>
+      Allergies
+      <textarea name="allergies" rows="3" placeholder="One per line"></textarea>
+    </label>
+    <label>
+      Dislikes
+      <textarea name="dislikes" rows="3" placeholder="One per line"></textarea>
+    </label>
+    <label>
+      Note
+      <textarea name="note" rows="2"></textarea>
+    </label>
+    <button type="submit">Add guest</button>
+  </form>
+</section>
+
+<section id="guest-list">
+  <h2>Your guests</h2>
+  {% if guests %}
+  {% for guest in guests %}
+  <section class="guest-card">
+    <h3>{{ guest.name }}</h3>
+    {% if guest.allergies %}
+    <p>Allergies: {{ guest.allergies }}</p>
+    {% endif %}
+    {% if guest.dislikes %}
+    <p>Dislikes: {{ guest.dislikes }}</p>
+    {% endif %}
+    {% if guest.note %}
+    <p>Note: {{ guest.note }}</p>
+    {% endif %}
+
+    <form method="post" action="/guests/update">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="id" value="{{ guest.id }}">
+      <label>
+        Name
+        <input type="text" name="name" value="{{ guest.name }}" maxlength="80" required>
+      </label>
+      <label>
+        Allergies
+        <textarea name="allergies" rows="3">{{ guest.allergies }}</textarea>
+      </label>
+      <label>
+        Dislikes
+        <textarea name="dislikes" rows="3">{{ guest.dislikes }}</textarea>
+      </label>
+      <label>
+        Note
+        <textarea name="note" rows="2">{{ guest.note }}</textarea>
+      </label>
+      <button type="submit">Update guest</button>
+    </form>
+
+    <form method="post" action="/guests/delete">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="id" value="{{ guest.id }}">
+      <button type="submit">Delete guest</button>
+    </form>
+  </section>
+  {% endfor %}
+  {% else %}
+  <p>No guests yet.</p>
+  {% endif %}
+</section>
+{% else %}
+<p><a href="/guests">All guests</a></p>
+{% endif %}
+
+{% if check_mode %}
+<section id="guest-check">
+  <h2>Check for guests{% if recipe_title %}: {{ recipe_title }}{% endif %}</h2>
+  {% for result in check_results %}
+  <section class="guest-check-result">
+    <h3>{{ result.name }}</h3>
+    {% if not result.warnings %}<p>Nothing on this guest's list was matched. Read the ingredients yourself too.</p>{% endif %}
+    {% for warning in result.warnings %}
+    <p class="allergy-warning">{{ warning }}</p>
+    {% endfor %}
+    {% for label in result.check_the_label %}
+    <p class="check-label">{{ label }}</p>
+    {% endfor %}
+    {% if result.dislikes_found %}
+    <p>Dislikes found: {{ result.dislikes_found | join(", ") }}</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+  <p class="caution">This check can miss things. It never means a dish is safe.</p>
+  <label for="invitation-text">Message to send</label>
+  <textarea id="invitation-text" rows="4" cols="60" readonly>{{ invitation }}</textarea>
+</section>
+{% endif %}
+{% endblock %}

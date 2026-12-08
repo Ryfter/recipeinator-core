@@ -1,0 +1,144 @@
+<div id="recipe-table">
+  <p class="count">{{ rows|length }} {% if rows|length == 1 %}recipe{% else %}recipes{% endif %}</p>
+  {% if has_same_name_groups %}<p><a href="/same-name">Same-name recipes</a></p>{% endif %}
+  <form method="post" action="/bulk"
+        hx-post="/bulk"
+        hx-target="#recipe-table"
+        hx-swap="outerHTML">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="_f_category" value="{{ filters.category }}">
+    <input type="hidden" name="_f_shared_by" value="{{ filters.shared_by }}">
+    <input type="hidden" name="_f_status" value="{{ filters.status }}">
+    <input type="hidden" name="_f_tag" value="{{ filters.tag }}">
+    <input type="hidden" name="_f_cookbook" value="{{ filters.cookbook }}">
+    <input type="hidden" name="_f_ingredient" value="{{ filters.ingredient }}">
+    <input type="hidden" name="_f_q" value="{{ filters.q }}">
+    <input type="hidden" name="_f_review" value="{{ filters.review }}">
+    <input type="hidden" name="_f_flag" value="{{ filters.flag }}">
+    <input type="hidden" name="_f_rating" value="{{ filters.rating }}">
+    <input type="hidden" name="_f_sort" value="{{ sort }}">
+    <input type="hidden" name="_f_dir" value="{{ dir }}">
+
+    <div id="bulk-bar" class="bulk-bar" hidden>
+      <span id="bulk-selected-count" class="bulk-count" aria-live="polite"></span>
+      <label for="bulk-field" class="bulk-label">Bulk apply:</label>
+      <select id="bulk-field" name="field">
+        <option value="tag">Tag</option>
+        <option value="cookbook">Cookbook</option>
+        <option value="category">Category</option>
+        <option value="status">Status</option>
+        <option value="flag">Flag</option>
+      </select>
+      <input type="text" name="value" list="bulk-value-suggestions" placeholder="Value...">
+      <datalist id="bulk-value-suggestions">
+        {% for suggestion in bulk_suggestions %}
+        <option value="{{ suggestion }}"></option>
+        {% endfor %}
+      </datalist>
+      <button type="submit">Apply</button>
+      <button type="button" id="bulk-clear-selection" class="btn-secondary bulk-clear-btn" aria-label="Clear selection">Clear</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="select-all-recipes" aria-label="Select all"></th>
+            <th>
+              <a href="{{ sort_links.title }}"
+                 hx-get="{{ sort_links.title }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Title{% if sort == 'title' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>
+              <a href="{{ sort_links.category }}"
+                 hx-get="{{ sort_links.category }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Category{% if sort == 'category' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>
+              <a href="{{ sort_links.status }}"
+                 hx-get="{{ sort_links.status }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Status{% if sort == 'status' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>
+              <a href="{{ sort_links.flag }}"
+                 hx-get="{{ sort_links.flag }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Flag{% if sort == 'flag' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>
+              <a href="{{ sort_links.rating }}"
+                 hx-get="{{ sort_links.rating }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Rating{% if sort == 'rating' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>
+              <a href="{{ sort_links.times_made }}"
+                 hx-get="{{ sort_links.times_made }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Times made{% if sort == 'times_made' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>
+              <a href="{{ sort_links.last_made }}"
+                 hx-get="{{ sort_links.last_made }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Last made{% if sort == 'last_made' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>
+              <a href="{{ sort_links.shared_by }}"
+                 hx-get="{{ sort_links.shared_by }}"
+                 hx-target="#recipe-table"
+                 hx-swap="outerHTML"
+                 hx-push-url="true">Shared by{% if sort == 'shared_by' %} {% if dir == 'desc' %}&#9660;{% else %}&#9650;{% endif %}{% endif %}</a>
+            </th>
+            <th>Tags</th>
+            <th>Cookbooks</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if rows %}
+            {% for row in rows %}
+            {# Main-list rows do not carry Review text (RecipeRow / the list query has no review column), so marks use "See recipe" below. #}
+            {# If a row ever does carry a review, prefer it; an empty carried review means "No reason given". #}
+            {% set row_review = row.review if row.review is defined else none %}
+            {% set row_tooltip = row_review or ("No reason given" if row_review is not none else "See recipe") %}
+            {# Rows keep their data-* tr markup verbatim; stagger is via tbody tr:nth-child delays (capped at 12) in base.html, --i is set on Top/same-name list items/cards. #}
+            <tr data-flag="{{ row.flag }}" data-rating="{{ row.rating }}" data-times-made="{{ row.times_made }}" data-last-made="{{ row.last_made }}">
+              <td><input type="checkbox" name="ids" value="{{ row.recipe_id }}"></td>
+              <td><a href="/recipes/{{ row.recipe_id }}">{{ row.title }}{% if row.version is defined and row.version %} ({{ row.version }}){% endif %}</a></td>
+              <td>{{ row.category }}</td>
+              <td>{{ row.status }}</td>
+              <td{% if row.flag == 'up' or row.flag == 'down' %} title="{{ row_tooltip }}"{% endif %}>{% if row.flag == 'up' %}👍{% elif row.flag == 'down' %}👎{% endif %}</td>
+              <td{% if row.rating %} title="{{ row_tooltip }}"{% endif %}>{% if row.rating %}{{ '★' * row.rating }}{% endif %}</td>
+              <td class="made-cell">{% if row.times_made %}{{ row.times_made }} {% endif %}<button type="submit" form="made-{{ row.recipe_id }}" class="btn-secondary made-row-btn" aria-label="Made it today: {{ row.title }}{% if row.version is defined and row.version %} ({{ row.version }}){% endif %}">+</button></td>
+              <td>{{ row.last_made }}</td>
+              <td>{{ row.shared_by }}</td>
+              <td>{{ row.tags | join(', ') }}</td>
+              <td>{{ row.cookbooks | join(', ') }}</td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr>
+              <td colspan="11">No recipes found.</td>
+            </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+  {% for row in rows %}
+  <form method="post" action="/recipes/{{ row.recipe_id }}/made" id="made-{{ row.recipe_id }}" class="made-row-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ current_table_url }}">
+  </form>
+  {% endfor %}
+</div>

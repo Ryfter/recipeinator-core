@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Settings — Recipeinator{% endblock %}
+{% block content %}
+<div class="settings">
+<h1>Settings</h1>
+{% if guests_on %}<p><a href="/guests">Guests</a></p>{% endif %}
+
+{% if error %}
+<p class="form-error" role="alert">{{ error }}</p>
+{% endif %}
+
+<section id="home-zip-settings">
+  <h2>Home zip and units</h2>
+  <p{% if elevation_ft is not none %} data-elevation-ft="{{ elevation_ft }}"{% endif %}>Used to resolve elevation for altitude prompts.{% if not effective_home_zip %} No home zip is set.{% elif elevation_ft is not none %} Elevation: {{ "{:,}".format(elevation_ft) }} ft.{% else %} This zip code is not in the table; no elevation could be resolved for it.{% endif %}{% if home_zip_source %} Source: {{ home_zip_source }}.{% endif %}{% if home_zip_source_key == "environment" %} The environment variable takes precedence over the saved setting.{% elif home_zip_source_key == "config" %} The saved setting takes precedence over config.toml.{% endif %}</p>
+
+  <form class="scale-form" id="home-zip-form" method="post" action="/settings">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      Home zip
+      <input type="text" name="home_zip" value="{{ effective_home_zip }}" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}" maxlength="5" placeholder="Five digits">
+    </label>
+    <fieldset>
+      <legend>Units</legend>
+      <label><input type="radio" name="units" value="original" {% if units_pref == 'original' %}checked{% endif %}> As written in the recipe (default)</label>
+      <label><input type="radio" name="units" value="metric" {% if units_pref == 'metric' %}checked{% endif %}> Metric</label>
+      <label><input type="radio" name="units" value="us" {% if units_pref == 'us' %}checked{% endif %}> US</label>
+      <div class="hint">Recipes convert automatically. You can switch any recipe back for one cook from its Units control.</div>
+    </fieldset>
+    <button type="submit">Save home zip and units</button>
+    <button type="submit" name="clear" value="1" class="btn-secondary" id="clear-home-zip-button">Clear home zip</button>
+  </form>
+</section>
+
+<section id="rating-style-settings">
+  <h2>Rating style</h2>
+  <p>Choose thumbs or stars for recipe ratings.</p>
+  <form class="rating-style-form" method="post" action="/preferences/rating-style">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="/settings">
+    <button type="submit" name="rating_style" value="like" class="rating-style-btn{% if rating_style == 'like' %} is-active{% endif %}" aria-pressed="{{ 'true' if rating_style == 'like' else 'false' }}">Thumbs</button>
+    <button type="submit" name="rating_style" value="stars" class="rating-style-btn{% if rating_style == 'stars' %} is-active{% endif %}" aria-pressed="{{ 'true' if rating_style == 'stars' else 'false' }}">Stars</button>
+  </form>
+</section>
+
+<section id="show-pictures-settings">
+  <h2>Show pictures</h2>
+  <p>Choose whether recipe pictures are shown.</p>
+  <form class="rating-style-form" method="post" action="/preferences/pictures">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="/settings">
+    <button type="submit" name="show_pictures" value="1" class="rating-style-btn{% if show_pictures %} is-active{% endif %}" aria-pressed="{{ 'true' if show_pictures else 'false' }}">Show pictures</button>
+    <button type="submit" name="show_pictures" value="0" class="rating-style-btn{% if not show_pictures %} is-active{% endif %}" aria-pressed="{{ 'true' if not show_pictures else 'false' }}">Hide pictures</button>
+  </form>
+</section>
+
+<section id="ai-settings">
+  <h2>AI models</h2>
+  <p><a href="/settings/ai">Add a local model or an API key</a></p>
+</section>
+
+<section id="backup-settings">
+  <h2>Backup</h2>
+  <p>Download a zip containing the database and pictures.</p>
+  <form method="post" action="/settings/backup" id="backup-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">Download backup zip</button>
+  </form>
+</section>
+
+<section id="instance-settings">
+  <h2>Instance</h2>
+  <p>Details about this instance.</p>
+  <ul>
+    {% if app_version %}<li>Version: {{ app_version }}</li>{% endif %}
+    <li>Database: {{ database_filename }}</li>
+    {% if recipe_count is not none %}
+    <li data-recipe-count="{{ recipe_count }}">Recipe count: {{ recipe_count }} {% if recipe_count == 1 %}recipe{% else %}recipes{% endif %}</li>
+    {% else %}
+    <li>Recipe count: unknown</li>
+    {% endif %}
+  </ul>
+</section>
+
+{% if (password_enabled is defined and password_enabled) or (auth_enabled is defined and auth_enabled()) %}
+<section id="auth-settings">
+  <h2>Session</h2>
+  <form method="post" action="/logout">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">Log out</button>
+  </form>
+</section>
+{% endif %}
+</div>
+{% endblock %}

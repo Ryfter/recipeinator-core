@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Shopping trip — Recipeinator{% endblock %}
+{% block content %}
+<h1>Shopping trip</h1>
+<p>Prices are from your own purchases. We use your recorded purchase prices only.</p>
+<p>Total for this plan: {{ total_display }}</p>
+
+<form method="get" action="/shopping/trip">
+  <label>Stops
+    <select name="stops">
+      {% for n in [1, 2, 3, 4] %}<option value="{{ n }}"{% if n == stops_count %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Show trip</button>
+</form>
+
+{% if stops %}
+  {% for stop in stops %}
+  <section class="trip-stop">
+    <h2>{{ stop.store }}</h2>
+    <p>{{ stop.total_display }} total</p>
+    <ul>
+      {% for item in stop["items"] %}
+      <li><span>{{ item.name }}</span> — {{ item.price_display }}{% if item.old %} <span>old price</span>{% endif %}{% if item.bought_on_display and item.bought_on_display != "—" %} <span>({{ item.bought_on_display }})</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+{% else %}
+<p>No stops planned.</p>
+{% endif %}
+
+<section>
+  <h2>Subscribed</h2>
+  {% if subscribed %}
+  <ul>
+    {% for name in subscribed %}<li>{{ name }}</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p>None</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Unplaced</h2>
+  {% if unplaced %}
+  <ul>
+    {% for name in unplaced %}<li>{{ name }}</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p>None</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Options</h2>
+  <ul>
+    {% for option in options %}
+    <li>{{ option.stops }} {% if option.stops == 1 %}stop{% else %}stops{% endif %}: {{ option.stores_text }} — {{ option.total_display }} total, {{ option.priced }} priced{% if option.stops > 1 %} (saves {{ option.saves_display }} compared with {{ option.stops - 1 }} {% if option.stops - 1 == 1 %}stop{% else %}stops{% endif %}){% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section>
+  <h2>Buying rules</h2>
+  {% if rules %}
+  <ul>
+    {% for rule in rules %}
+    <li>
+      <span>{{ rule.name }}</span> — {{ rule.kind }}{% if rule.store %} at {{ rule.store }}{% endif %}{% if rule.every_days %} every {{ rule.every_days }} days{% endif %}
+      <form method="post" action="/shopping/trip/rule/remove" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="name" value="{{ rule.name }}">
+        <button type="submit">Remove</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No buying rules yet.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Add a rule</h2>
+  <form method="post" action="/shopping/trip/rule">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Name <input type="text" name="name" required></label>
+    <label>Kind
+      <select name="kind">
+        <option value="store">Store</option>
+        <option value="bulk">Bulk</option>
+        <option value="subscription">Subscription</option>
+      </select>
+    </label>
+    <label>Store <input type="text" name="store"></label>
+    <label>Every N days <input type="number" name="every_days" value="0" min="0"></label>
+    <button type="submit">Add rule</button>
+  </form>
+</section>
+{% endblock %}

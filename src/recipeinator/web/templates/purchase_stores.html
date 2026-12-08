@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Stores — Prices — Recipeinator{% endblock %}
+{% block content %}
+<h1>Stores</h1>
+<p>See where purchases were made, how much was spent, and where items were cheapest.</p>
+<p><a href="/purchases">Back to Prices</a></p>
+
+<section>
+  <h2>Stores with purchases</h2>
+  {% if stores %}
+  <table>
+    <thead>
+      <tr><th>Store</th><th>Purchases</th><th>Total spent</th></tr>
+    </thead>
+    <tbody>
+      {% for store in stores %}
+      <tr>
+        <td>{{ store.store }}</td>
+        <td>{{ store.count }}</td>
+        <td>{{ store.total_display }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty-state">No purchases yet. Stores will appear here after you add a purchase.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Items bought at two or more stores</h2>
+  {% if multi_store_items %}
+  <table>
+    <thead>
+      <tr><th>Item</th><th>Cheapest store</th><th>Most expensive store</th><th>Percent difference</th></tr>
+    </thead>
+    <tbody>
+      {% for item in multi_store_items %}
+      <tr>
+        <td><a href="{{ item.item_url }}">{{ item.item }}</a></td>
+        <td>{{ item.cheapest_store }} ({{ item.cheapest_display }})</td>
+        <td>{{ item.most_expensive_store }} ({{ item.most_expensive_display }})</td>
+        <td>{{ item.difference_text }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No items have been bought at two or more stores yet.</p>
+  {% endif %}
+</section>
+
+<p><a href="/purchases">Back to Prices</a></p>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Ask — Recipeinator{% endblock %}
+{% block content %}
+<div class="ask">
+  <h1>Ask your recipe box</h1>
+  <p class="hint">{% if model %}Answered by {{ model }}. Nothing leaves your own computers.{% else %}No AI model of your own is set up, so only “next”, “back” and “repeat” work. <a href="/settings/ai">Add one</a>.{% endif %}</p>
+
+  <div id="ask-log" class="ask-log" role="log" aria-live="polite"></div>
+
+  <div id="ask-ideas" class="ask-ideas">
+    <button type="button" class="btn-secondary">What can I make for dinner tonight?</button>
+    <button type="button" class="btn-secondary">What is on the shopping list?</button>
+    <button type="button" class="btn-secondary">Add milk to the shopping list</button>
+    <button type="button" class="btn-secondary">What is planned this week?</button>
+  </div>
+
+  <form id="ask-form" class="ask-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input id="ask-text" name="text" type="text" maxlength="500" autocomplete="off" placeholder="Ask or tell me something" aria-label="Your question">
+    <button type="submit">Ask</button>
+  </form>
+
+  <p class="ask-voice">
+    <button type="button" id="ask-mic" hidden>Talk</button>
+    <label><input type="checkbox" id="ask-speak"> Read answers aloud</label>
+    <label id="ask-hands" hidden><input type="checkbox" id="ask-loop"> Hands free: keep listening</label>
+  </p>
+  <p id="ask-note" class="hint" hidden>The microphone needs an https address. Typing, and your keyboard's dictation key, work here.</p>
+</div>
+<script src="/static/ask.js"></script>
+{% endblock %}

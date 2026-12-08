@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Import complete — Recipeinator{% if result.picture_failures %}
+<section class="errors">
+  <h2>Picture failures</h2>
+  <ul>
+    {% for key, reason in result.picture_failures %}
+    <li><code>{{ key }}</code>: {{ reason }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn" href="/">Back to recipes</a>
+  <a class="btn btn-secondary" href="/import">Import another zip</a>
+</div>
+
+<h1>Import complete</h1>
+
+<section class="import-card">
+  <h2>Summary</h2>
+  <ul>
+    <li>Added: {{ result.added|length }}</li>
+    <li>Replaced: {{ result.replaced|length }}</li>
+    <li>Kept both: {{ result.kept_both|length }}</li>
+    <li>Skipped: {{ result.skipped|length }}</li>
+    <li>Needs a Version: {{ result.needs_version|default([], true)|length }}</li>
+    <li>Failed: {{ result.failed|length }}</li>
+    <li>Pictures added: {{ result.pictures_added }}</li>
+  </ul>
+</section>
+
+{% if result.added %}
+<section class="import-card">
+  <h2>Added recipes</h2>
+  <ul>
+    {% for rid in result.added %}
+    <li><a href="/recipes/{{ rid }}">{{ rid }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if result.replaced %}
+<section class="import-card">
+  <h2>Replaced recipes</h2>
+  <ul>
+    {% for rid in result.replaced %}
+    <li><a href="/recipes/{{ rid }}">{{ rid }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if result.kept_both %}
+<section class="import-card">
+  <h2>Kept both</h2>
+  <ul>
+    {% for orig_id, new_id in result.kept_both %}
+    <li><code>{{ orig_id }}</code> saved as <a href="/recipes/{{ new_id }}">{{ new_id }}</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if result.needs_version %}
+<section class="import-card">
+  <h2>Needs a Version</h2>
+  <ul>
+    {% for rid in result.needs_version %}
+    <li><code>{{ rid }}</code> needs a Version — <a href="/same-name">add a Version</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if result.skipped %}
+<section class="import-card">
+  <h2>Skipped</h2>
+  <ul>
+    {% for rid in result.skipped %}
+    <li><code>{{ rid }}</code></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if result.failed %}
+<section class="errors">
+  <h2>Failed</h2>
+  <ul>
+    {% for key, reason in result.failed %}
+    <li><code>{{ key }}</code>: {{ reason }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if result.picture_failures %}
+<section class="errors">
+  <h2>Picture failures</h2>
+  <ul>
+    {% for key, reason in result.picture_failures %}
+    <li><code>{{ key }}</code>: {{ reason }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

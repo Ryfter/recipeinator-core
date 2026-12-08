@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}AI prompts for {{ recipe.title }} — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}">Back to recipe</a>
+  <a class="btn btn-secondary" href="/">All recipes</a>
+  {% if ai_enabled %}<a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/ai?kind={{ kind|urlencode }}&method={{ method|urlencode }}&recommend={% if recommend %}1{% endif %}&thickness={{ thickness|urlencode }}&protein={{ protein|urlencode }}&scale={{ scale|urlencode }}&servings={{ servings|urlencode }}&elevation={{ elevation|urlencode }}">Send to AI provider</a>{% endif %}
+</div>
+
+<h1>AI prompts: {{ recipe.title }}</h1>
+
+<form class="prompt-form" method="get" action="/recipes/{{ recipe.recipe_id }}/prompt">
+  <label>
+    Prompt kind
+    <select name="kind">
+      <option value="">Choose a kind...</option>
+      <option value="convert" {% if kind == 'convert' %}selected{% endif %}>Convert cooking method</option>
+      <option value="smart-scale" {% if kind == 'smart-scale' %}selected{% endif %}>Smart scale</option>
+      <option value="altitude" {% if kind == 'altitude' %}selected{% endif %}>Altitude adjustment</option>
+    </select>
+  </label>
+
+  <label>
+    Cooking method
+    <select name="method">
+      <option value="">Choose a method...</option>
+      {% for key, label in methods.items() %}
+      <option value="{{ key }}" {% if method == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label class="checkbox-label">
+    <input type="checkbox" name="recommend" value="1" {% if recommend %}checked{% endif %}>
+    Ask for method recommendation
+  </label>
+
+  <label>
+    Cut thickness (inches, for sous vide)
+    <input type="text" name="thickness" value="{{ thickness }}" placeholder="e.g. 1.5">
+  </label>
+
+  <label>
+    Main protein (for sous vide)
+    <select name="protein">
+      <option value="">Choose...</option>
+      {% for key, label in proteins.items() %}
+      <option value="{{ key }}" {% if protein == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <label>
+    Scale factor
+    <input type="text" name="scale" value="{{ scale }}" placeholder="e.g. 2, 1/2">
+  </label>
+
+  <label>
+    Target servings
+    <input type="text" name="servings" value="{{ servings }}" placeholder="{{ original_servings or '' }}">
+  </label>
+
+  <label>
+    Elevation (feet)
+    <input type="text" name="elevation" value="{{ elevation }}" placeholder="e.g. 5280">
+    {% if home_zip_set %}
+    <span class="hint">Leave blank to use your saved zip code.</span>
+    {% else %}
+    <span class="hint">Or save home_zip in your config file to fill this in from your zip code.</span>
+    {% endif %}
+    <span class="hint">{{ elevation_credit }}</span>
+  </label>
+
+  <div class="filter-actions">
+    <button type="submit">Build prompt</button>
+  </div>
+</form>
+
+{% if missing_message %}
+<div class="notice" role="status">{{ missing_message }}</div>
+{% endif %}
+
+{% if prompt %}
+<section class="prompt-output">
+  <h2>Copy-paste prompt</h2>
+  {% if elevation_note %}
+  <p class="notice">{{ elevation_note }}</p>
+  {% endif %}
+  {% if prompt.redactions > 0 %}
+  <p class="notice">
+    {{ prompt.redactions }} name mention{% if prompt.redactions == 1 %} was{% else %}s were{% endif %} replaced with [name].
+  </p>
+  {% endif %}
+  <textarea id="prompt-text" readonly rows="20">{{ prompt.text }}</textarea>
+  <div class="form-actions">
+    <button type="button" id="copy-prompt-btn" onclick="copyPromptText()">Copy prompt</button>
+    <span id="copy-status" class="hint" aria-live="polite"></span>
+  </div>
+</section>
+<script>
+  function copyPromptText() {
+    var el = document.getElementById("prompt-text");
+    var status = document.getElementById("copy-status");
+    if (!el) return;
+    function fallbackCopy() {
+      el.focus();
+      el.select();
+      try {
+        document.execCommand("copy");
+        if (status) status.textContent = "Copied to clipboard.";
+      } catch (e) {
+        if (status) status.textContent = "Select and copy the text above.";
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(el.value).then(
+        function () {
+          if (status) status.textContent = "Copied to clipboard.";
+        },
+        fallbackCopy
+      );
+    } else {
+      fallbackCopy();
+    }
+  }
+</script>
+{% endif %}
+
+{% if show_variant_form %}
+<section class="variant-save-form">
+  <h2>Save AI result as a linked variant</h2>
+  <p class="hint">The original recipe is never modified. Paste the AI's Markdown reply below.</p>
+
+  {% if problems %}
+  <div class="errors" role="alert">
+    <h2>Validation problems</h2>
+    <ul>
+      {% for problem in problems %}
+      <li>
+        <strong>{{ problem.code }}</strong>{% if problem.line is not none %} (line {{ problem.line }}){% endif %}: {{ problem.message }}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <form method="post" action="/recipes/{{ recipe.recipe_id }}/variants">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="kind" value="{{ kind }}">
+    <input type="hidden" name="method" value="{{ method }}">
+    <input type="hidden" name="thickness" value="{{ thickness }}">
+    <input type="hidden" name="protein" value="{{ protein or '' }}">
+    <input type="hidden" name="recommend" value="{% if recommend %}1{% endif %}">
+    <input type="hidden" name="scale" value="{{ scale }}">
+    <input type="hidden" name="servings" value="{{ servings }}">
+    <input type="hidden" name="elevation" value="{{ elevation }}">
+
+    <div class="field-row">
+      <label for="variant-title">Variant title</label>
+      <input id="variant-title" type="text" name="title" value="{{ variant_title }}">
+    </div>
+
+    <div class="field-row">
+      <label for="variant-markdown">Pasted AI result (Markdown)</label>
+      <textarea id="variant-markdown" class="md-editor" name="markdown" rows="20">{{ pasted_markdown }}</textarea>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit">Save variant</button>
+      <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

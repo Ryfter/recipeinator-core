@@ -1,0 +1,20 @@
+/* Heads-up display: black is see-through on glasses, so paint nothing but words. Also fine on a watch or a wall tablet. */
+* { box-sizing: border-box; }
+body { margin: 0; padding: 4vmin; min-height: 100vh; background: #000; color: #fff; font: 600 clamp(16px, 4.6vmin, 34px)/1.35 system-ui, sans-serif; display: flex; flex-direction: column; gap: 3vmin; }
+[hidden] { display: none !important; }
+main { display: flex; flex-direction: column; gap: 2.5vmin; flex: 1; min-height: 0; }
+h1 { margin: 0; font-size: 1.3em; }
+header { display: flex; justify-content: space-between; gap: 1em; color: #9fd0ff; font-size: 0.75em; }
+#hud-bar { height: 4px; background: #223; }
+#hud-bar i { display: block; height: 100%; background: #ffd45c; width: 0; }
+#hud-text { margin: 0; flex: 1; overflow-y: auto; font-size: 1.25em; }
+#hud-text.long { font-size: 0.95em; }
+nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2vmin; }
+.list { display: flex; flex-direction: column; gap: 1.5vmin; overflow-y: auto; }
+button, input { font: inherit; font-size: 0.8em; color: #fff; background: #000; border: 2px solid #46608c; border-radius: 12px; padding: 0.55em 0.6em; }
+.list button { text-align: left; }
+button:focus, input:focus { outline: none; border-color: #ffd45c; background: #2a2200; }
+#hud-ask input { width: 100%; }
+#hud-answer { margin: 0; color: #ffd45c; font-size: 0.85em; }
+@media (max-width: 260px) { nav { grid-template-columns: 1fr 1fr; } header span:first-child { display: none; } }
+.timers { display: flex; align-items: center; gap: 1em; min-height: 2.4em; color: #ffd45c; font-variant-numeric: tabular-nums; }

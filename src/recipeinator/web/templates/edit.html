@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ title }} — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/recipes/{{ recipe_id }}">Back to recipe</a>
+  <a class="btn btn-secondary" href="/">All recipes</a>
+</div>
+
+<h1>Edit: {{ title }}</h1>
+
+{% if problems %}
+<div class="errors" role="alert">
+  <h2>Validation problems</h2>
+  <ul>
+    {% for problem in problems %}
+    <li>
+      <strong>{{ problem.code }}</strong>{% if problem.line is not none %} (line {{ problem.line }}){% endif %}: {{ problem.message }}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<form method="post" action="/recipes/{{ recipe_id }}/edit">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="private_form" value="1">
+  <label class="checkbox-inline">
+    <input type="checkbox" name="private" value="yes" {% if is_private is defined and is_private %}checked{% endif %}>
+    Private
+  </label>
+  <label for="markdown">Recipe Markdown</label>
+  <textarea id="markdown" class="md-editor" name="markdown" rows="28">{{ markdown }}</textarea>
+  <div class="form-actions">
+    <button type="submit">Save</button>
+    <a class="btn btn-secondary" href="/recipes/{{ recipe_id }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

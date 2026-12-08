@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Tossed log — Recipeinator{% endblock %}
+{% block content %}
+<h1>Tossed log</h1>
+
+{% if message %}<p class="error">{{ message }}</p>{% endif %}
+
+<form method="post" action="/tossed">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label for="item">Item</label>
+  <input id="item" name="item" type="text" value="{{ item }}">
+  <label for="who">Who</label>
+  <input id="who" name="who" type="text" value="{{ who }}">
+  <label for="note">Note</label>
+  <input id="note" name="note" type="text" value="{{ note }}">
+  <label for="reorder">
+    <input type="checkbox" id="reorder" name="reorder" value="1"{% if reorder %} checked{% endif %}> Put it back on the shopping list
+  </label>
+  <button type="submit">Add to tossed log</button>
+</form>
+
+{% if frequent %}
+<section>
+  <h2>Often thrown out</h2>
+  <ul>
+    {% for frequent_item, frequent_count in frequent %}
+    <li>{{ frequent_item }} — {{ frequent_count }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if entries %}
+<ul class="tossed-log">
+  {% for entry in entries %}
+  <li class="tossed-entry">
+    <span class="tossed-item">{{ entry.item }}</span>
+    {% if entry.who %}<span class="tossed-who">{{ entry.who }}</span>{% endif %}
+    {% if entry.on %}<span class="tossed-on">{{ entry.on }}</span>{% endif %}
+    {% if entry.reorder %}<span class="tossed-reorder">Reorder</span>{% endif %}
+    {% if entry.note %}<span class="tossed-note">{{ entry.note }}</span>{% endif %}
+    <form method="post" action="/tossed/remove">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="id" value="{{ entry.id }}">
+      <button type="submit">Remove</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>No items thrown out yet.</p>
+{% endif %}
+
+<p><a href="/pantry">Pantry</a></p>
+{% endblock %}

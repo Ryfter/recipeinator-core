@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Invitations - Recipeinator{% endblock %}
+{% block content %}
+<h1>Invitations</h1>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+<form method="post" action="/invites">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Date
+    <input type="date" name="date" value="{{ form_day or today }}" required>
+  </label>
+  <label>Guest name
+    <input type="text" name="guest" list="guest-suggestions" value="{{ form_guest }}" required>
+  </label>
+  <datalist id="guest-suggestions">
+    {% for guest in guests %}
+    <option value="{{ guest.name }}"></option>
+    {% endfor %}
+  </datalist>
+  <label>Note
+    <input type="text" name="note" value="{{ form_note }}">
+  </label>
+  <button type="submit">Prepare invitation</button>
+</form>
+
+{% for invite in invites %}
+<section class="invitation">
+  <h2>{{ invite.guest }} - {{ invite.day }}</h2>
+  {% if invite.note %}
+  <p>{{ invite.note }}</p>
+  {% endif %}
+  <ul>
+    {% for dish in invite.dishes %}
+    <li>
+      {{ dish.title }}
+      {% for warning in dish.warnings %}
+      <br><span class="warning">{{ warning }}</span>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p>
+    Reply:
+    {% if invite.coming == "yes" %}Yes{% elif invite.coming == "no" %}No{% elif invite.coming == "maybe" %}Maybe{% else %}No reply yet{% endif %}
+  </p>
+  {% if invite.replied_on %}
+  <p>Replied on {{ invite.replied_on }}</p>
+  {% endif %}
+  {% if invite.feedback %}
+  <p>{{ invite.feedback }}</p>
+  {% endif %}
+  <label>Message to copy
+    <textarea readonly rows="7" cols="70">{{ invite.message }}</textarea>
+  </label>
+  <p><a href="{{ invite.link }}">Reply link</a></p>
+  <form method="post" action="/invites/remove">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="id" value="{{ invite.id }}">
+    <button type="submit">Remove</button>
+  </form>
+</section>
+{% else %}
+<p>No invitations yet.</p>
+{% endfor %}
+{% endblock %}

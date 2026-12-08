@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Top 10 — Recipeinator{% endblock %}
+{% block content %}
+<h1>Top 10</h1>
+
+<nav class="period-chooser" aria-label="Time period">
+  {% for key, label in made_periods %}
+  <a href="/top?period={{ key }}"{% if key == period %} class="is-active" aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+<section class="top-section">
+  {% if top_items %}
+  <ol id="top-made" class="made-ranking">
+    {% for item in top_items %}
+    <li class="motion-row" style="--i:{{ loop.index0 if loop.index0 < 12 else 12 }}">
+      <a href="/recipes/{{ item.recipe_id }}">{{ item.title }}</a>
+      <span class="made-meta">{{ item.count }} {% if item.count == 1 %}time{% else %}times{% endif %}, last <time datetime="{{ item.last_iso }}">{{ item.last_display }}</time></span>
+    </li>
+    {% endfor %}
+  </ol>
+  {% elif not has_any_makes %}
+  <p class="empty-state">Nothing made yet. Tap <strong>+ Made it</strong> on a recipe after cooking it.</p>
+  {% else %}
+  <p class="empty-state">Nothing made in the last {{ period_label }}.</p>
+  {% endif %}
+</section>
+
+{% if not_lately_items %}
+<section class="top-section">
+  <h2>Not made in a while</h2>
+  <ol id="not-made-lately" class="made-ranking">
+    {% for item in not_lately_items %}
+    <li class="motion-row" style="--i:{{ loop.index0 if loop.index0 < 12 else 12 }}">
+      <a href="/recipes/{{ item.recipe_id }}">{{ item.title }}</a>
+      <span class="made-meta">{{ item.count }} {% if item.count == 1 %}time{% else %}times{% endif %}, last <time datetime="{{ item.last_iso }}">{{ item.last_display }}</time></span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}

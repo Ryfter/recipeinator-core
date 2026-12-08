@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recipeinator heads-up</title>
+  <link rel="stylesheet" href="/static/hud.css">
+</head>
+<body data-csrf="{{ csrf_token }}">
+  <main id="hud-pick" hidden>
+    <h1>Cook what?</h1>
+    <div class="list">
+      {% for recipe_id, title in picks %}
+      <button type="button" data-recipe="{{ recipe_id }}">{{ title }}</button>
+      {% else %}
+      <p>No recipes yet.</p>
+      {% endfor %}
+    </div>
+  </main>
+  <main id="hud-step" hidden>
+    <header><span id="hud-title"></span><span id="hud-count"></span></header>
+    <div id="hud-bar"><i></i></div>
+    <p id="hud-text" aria-live="polite"></p>
+    <div class="timers"><button type="button" id="hud-timer" hidden></button><span id="hud-running" role="timer"></span></div>
+    <nav>
+      <button type="button" id="hud-back">Back</button>
+      <button type="button" id="hud-say">Read aloud</button>
+      <button type="button" id="hud-next">Next</button>
+      <button type="button" id="hud-stop">Done</button>
+    </nav>
+  </main>
+  {% if can_ask %}
+  <form id="hud-ask">
+    <input type="text" name="text" maxlength="500" autocomplete="off" placeholder="Ask" aria-label="Ask">
+  </form>
+  <p id="hud-answer" aria-live="polite"></p>
+  {% endif %}
+  <script src="/static/hud.js"></script>
+</body>
+</html>

@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+{% block title %}Recipes — Recipeinator{% endblock %}
+{% block body_class %} class="page-list"{% endblock %}
+{% block content %}
+<div class="list-toolbar">
+  <form id="filter-form" class="list-search-form" method="get" action="/"
+        hx-get="/"
+        hx-target="#recipe-table"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+        hx-trigger="submit, change from:find select, input changed delay:250ms from:find input">
+    <input type="search" name="q" class="list-search-input" value="{{ filters.q }}" placeholder="Search recipes..." aria-label="Search recipes">
+    <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Search</button>
+
+    <details id="filter-menu" class="toolbar-overlay"{% if open_overlay == 'filter' %} open{% endif %}>
+      <summary class="btn btn-secondary toolbar-btn{% if active_filter_count %} is-active{% endif %}">
+        Filter<span id="filter-active-badge" class="filter-badge"{% if not active_filter_count %} hidden{% endif %} aria-label="{{ active_filter_count }} active {% if active_filter_count == 1 %}filter{% else %}filters{% endif %}">{{ active_filter_count }}</span>
+      </summary>
+      <div class="recipe-menu-panel filter-overlay-panel">
+        <div class="recipe-menu-header">
+          <span class="recipe-menu-title">Filter</span>
+          <button type="submit" form="filter-close-form" class="btn-secondary menu-close-btn" aria-label="Close filter">Close</button>
+        </div>
+        <div class="filter-fields">
+          <label>
+            Ingredient
+            <input type="text" name="ingredient" value="{{ filters.ingredient }}" placeholder="e.g. garlic">
+          </label>
+          <label>
+            Category
+            <select name="category">
+              <option value="">Any</option>
+              {% for opt in facets.category %}
+              <option value="{{ opt }}" {% if filters.category.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Status
+            <select name="status">
+              <option value="">Any</option>
+              {% for opt in facets.status %}
+              <option value="{{ opt }}" {% if filters.status.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Shared by
+            <select name="shared_by">
+              <option value="">Any</option>
+              {% for opt in facets.shared_by %}
+              <option value="{{ opt }}" {% if filters.shared_by.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Tag
+            <select name="tag">
+              <option value="">Any</option>
+              {% for opt in facets.tag %}
+              <option value="{{ opt }}" {% if filters.tag.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Cookbook
+            <select name="cookbook">
+              <option value="">Any</option>
+              {% for opt in facets.cookbook %}
+              <option value="{{ opt }}" {% if filters.cookbook.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Review
+            <select name="review">
+              <option value="">Any</option>
+              <option value="needs" {% if filters.review.casefold() == 'needs' %}selected{% endif %}>Needs review</option>
+              <option value="done" {% if filters.review.casefold() == 'done' %}selected{% endif %}>Reviewed</option>
+            </select>
+          </label>
+          <label>
+            Flag
+            <select name="flag">
+              <option value="">Any</option>
+              <option value="up" {% if filters.flag.casefold() == 'up' %}selected{% endif %}>Thumbs up</option>
+              <option value="down" {% if filters.flag.casefold() == 'down' %}selected{% endif %}>Thumbs down</option>
+              <option value="none" {% if filters.flag.casefold() == 'none' %}selected{% endif %}>No flag</option>
+            </select>
+          </label>
+          <label>
+            Rating
+            <select name="rating">
+              <option value="">Any</option>
+              <option value="5" {% if filters.rating == '5' %}selected{% endif %}>5+ stars</option>
+              <option value="4" {% if filters.rating == '4' %}selected{% endif %}>4+ stars</option>
+              <option value="3" {% if filters.rating == '3' %}selected{% endif %}>3+ stars</option>
+              <option value="2" {% if filters.rating == '2' %}selected{% endif %}>2+ stars</option>
+              <option value="1" {% if filters.rating == '1' %}selected{% endif %}>1+ stars</option>
+              <option value="none" {% if filters.rating.casefold() == 'none' %}selected{% endif %}>Unrated</option>
+            </select>
+          </label>
+          <label>
+            Private
+            <select name="private">
+              <option value="">Any</option>
+              <option value="yes" {% if filters.private.casefold() == 'yes' %}selected{% endif %}>Yes</option>
+              <option value="no" {% if filters.private.casefold() == 'no' %}selected{% endif %}>No</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-actions">
+          <button type="submit" name="panel" value="filter">Apply</button>
+          <a id="filter-clear-panel" class="btn btn-secondary" href="/">Clear</a>
+        </div>
+      </div>
+    </details>
+
+    <a id="filter-clear-quick" class="btn btn-secondary toolbar-clear" href="/"{% if not active_filter_count %} hidden{% endif %}>Clear</a>
+  </form>
+
+  <form id="bulk-private-form" class="bulk-private-form" method="post" action="/bulk/private" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      Private
+      <select name="private" aria-label="Private">
+        <option value="yes">Mark private</option>
+        <option value="no">Mark not private</option>
+      </select>
+    </label>
+    <button type="submit">Apply to selected</button>
+  </form>
+
+  <form id="bulk-shopping-form" class="bulk-shopping-form" method="post" action="/shopping/add" hidden>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">Add to shopping list</button>
+  </form>
+
+  <details id="export-menu" class="toolbar-overlay"{% if open_overlay == 'export' %} open{% endif %}>
+    <summary class="btn btn-secondary toolbar-btn">Export</summary>
+    <div class="recipe-menu-panel export-overlay-panel">
+      <div class="recipe-menu-header">
+        <span class="recipe-menu-title">Export</span>
+        <form id="export-close-form" class="menu-close-form" method="get" action="/" data-close-url="{{ overlay_close_url }}">
+          {% for param_key, param_val in overlay_close_params.items() %}
+          <input type="hidden" name="{{ param_key }}" value="{{ param_val }}">
+          {% endfor %}
+          <button type="submit" class="btn-secondary menu-close-btn" aria-label="Close export">Close</button>
+        </form>
+      </div>
+      <form id="export-form" class="export-overlay-form" method="post" action="/export">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="export-cookbook">
+          Recipes
+          <select id="export-cookbook" name="cookbook">
+            <option value="">Selected recipes</option>
+            {% for opt in facets.cookbook %}
+            <option value="{{ opt }}">{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="checkbox-inline">
+          <input type="checkbox" name="public" value="1">
+          Public export
+        </label>
+        <label class="checkbox-inline">
+          <input type="checkbox" name="public_pictures" value="1">
+          Include pictures in public export (pictures may show people)
+        </label>
+        <label class="checkbox-inline">
+          <input type="checkbox" name="include_pictures" value="0">
+          Export without pictures
+        </label>
+        <div class="export-actions">
+          <button type="submit">Export zip</button>
+          <a class="btn btn-secondary" href="/import">Import zip</a>
+        </div>
+      </form>
+    </div>
+  </details>
+</div>
+
+<form id="filter-close-form" class="hidden-close-form" method="get" action="/" data-close-url="{{ overlay_close_url }}">
+  {% for param_key, param_val in overlay_close_params.items() %}
+  <input type="hidden" name="{{ param_key }}" value="{{ param_val }}">
+  {% endfor %}
+</form>
+
+{% include "_table.html" %}
+<script>
+  (function () {
+    var exportForm = document.getElementById("export-form");
+    if (exportForm) {
+      exportForm.addEventListener("submit", function () {
+        exportForm.querySelectorAll('input[type="hidden"][name="ids"][data-dynamic="1"]').forEach(function (el) {
+          el.remove();
+        });
+        document.querySelectorAll('#recipe-table input[name="ids"]:checked').forEach(function (cb) {
+          var hidden = document.createElement("input");
+          hidden.type = "hidden";
+          hidden.name = "ids";
+          hidden.value = cb.value;
+          hidden.setAttribute("data-dynamic", "1");
+          exportForm.appendChild(hidden);
+        });
+      });
+    }
+
+    var bulkPrivateForm = document.getElementById("bulk-private-form");
+    if (bulkPrivateForm) {
+      var selectionBar = document.getElementById("bulk-bar");
+      var syncBulkPrivate = function () {
+        bulkPrivateForm.hidden = !selectionBar || selectionBar.hidden;
+      };
+      if (selectionBar && window.MutationObserver) {
+        new MutationObserver(syncBulkPrivate).observe(selectionBar, { attributes: true, attributeFilter: ["hidden"] });
+      }
+      syncBulkPrivate();
+      bulkPrivateForm.addEventListener("submit", function () {
+        bulkPrivateForm.querySelectorAll('input[type="hidden"][name="ids"][data-dynamic="1"]').forEach(function (el) {
+          el.remove();
+        });
+        document.querySelectorAll('#recipe-table input[name="ids"]:checked').forEach(function (cb) {
+          var hidden = document.createElement("input");
+          hidden.type = "hidden";
+          hidden.name = "ids";
+          hidden.value = cb.value;
+          hidden.setAttribute("data-dynamic", "1");
+          bulkPrivateForm.appendChild(hidden);
+        });
+      });
+      var bulkShoppingForm = document.getElementById("bulk-shopping-form");
+      if (bulkShoppingForm) {
+        var syncBulkShopping = function () {
+          bulkShoppingForm.hidden = !selectionBar || selectionBar.hidden;
+        };
+        if (selectionBar && window.MutationObserver) {
+          new MutationObserver(syncBulkShopping).observe(selectionBar, { attributes: true, attributeFilter: ["hidden"] });
+        }
+        syncBulkShopping();
+        bulkShoppingForm.addEventListener("submit", function () {
+          bulkShoppingForm.querySelectorAll('input[type="hidden"][name="recipe_id"][data-dynamic="1"]').forEach(function (el) {
+            el.remove();
+          });
+          document.querySelectorAll('#recipe-table input[name="ids"]:checked').forEach(function (cb) {
+            var hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.name = "recipe_id";
+            hidden.value = cb.value;
+            hidden.setAttribute("data-dynamic", "1");
+            bulkShoppingForm.appendChild(hidden);
+          });
+        });
+      }
+    }
+
+    var filterMenu = document.getElementById("filter-menu");
+    var exportMenu = document.getElementById("export-menu");
+    var filterCloseForm = document.getElementById("filter-close-form");
+    var exportCloseForm = document.getElementById("export-close-form");
+
+    function stripPanelParam() {
+      if (!window.history || !window.history.replaceState) {
+        return;
+      }
+      var params = new URLSearchParams(window.location.search);
+      if (!params.has("panel")) {
+        return;
+      }
+      params.delete("panel");
+      var qs = params.toString();
+      var nextUrl = window.location.pathname + (qs ? "?" + qs : "");
+      window.history.replaceState(null, "", nextUrl);
+    }
+
+    if (filterMenu && filterCloseForm) {
+      filterCloseForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        filterMenu.open = false;
+        stripPanelParam();
+      });
+    }
+    if (exportMenu && exportCloseForm) {
+      exportCloseForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        exportMenu.open = false;
+        stripPanelParam();
+      });
+    }
+    if (filterMenu) {
+      filterMenu.addEventListener("toggle", function () {
+        if (filterMenu.open) {
+          if (exportMenu && exportMenu.open) {
+            exportMenu.open = false;
+          }
+        } else {
+          stripPanelParam();
+        }
+      });
+    }
+    if (exportMenu) {
+      exportMenu.addEventListener("toggle", function () {
+        if (exportMenu.open) {
+          if (filterMenu && filterMenu.open) {
+            filterMenu.open = false;
+          }
+        } else {
+          stripPanelParam();
+        }
+      });
+    }
+
+    var filterForm = document.getElementById("filter-form");
+    var filterBadge = document.getElementById("filter-active-badge");
+    var filterClearQuick = document.getElementById("filter-clear-quick");
+    var filterSummary = filterMenu ? filterMenu.querySelector(":scope > summary") : null;
+    var advancedNames = [
+      "ingredient",
+      "category",
+      "status",
+      "shared_by",
+      "tag",
+      "cookbook",
+      "review",
+      "flag",
+      "rating",
+      "private"
+    ];
+
+    function syncFilterState() {
+      if (!filterForm) return;
+      var count = 0;
+      advancedNames.forEach(function (name) {
+        var field = filterForm.elements.namedItem(name);
+        if (field && typeof field.value === "string" && field.value.trim() !== "") {
+          count += 1;
+        }
+      });
+      if (filterBadge) {
+        filterBadge.textContent = count > 0 ? String(count) : "";
+        filterBadge.hidden = count === 0;
+        filterBadge.setAttribute(
+          "aria-label",
+          count === 1 ? "1 active filter" : count + " active filters"
+        );
+      }
+      if (filterSummary) {
+        filterSummary.classList.toggle("is-active", count > 0);
+      }
+      if (filterClearQuick) {
+        filterClearQuick.hidden = count === 0;
+      }
+    }
+
+    if (filterForm) {
+      filterForm.addEventListener("change", syncFilterState);
+      filterForm.addEventListener("input", syncFilterState);
+    }
+  })();
+</script>
+{% endblock %}

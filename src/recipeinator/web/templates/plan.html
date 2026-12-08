@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Meal plan — Recipeinator{% endblock %}
+{% block content %}
+<h1>Meal plan</h1>
+
+<nav class="plan-week-nav">
+  <a href="/plan?start={{ previous_start_iso }}">Previous week</a>
+  <a href="/plan?start={{ this_start_iso }}">This week</a>
+  <a href="/plan?start={{ next_start_iso }}">Next week</a>
+</nav>
+
+{% if guests_on %}
+<p><a href="/invites">Invitations</a></p>
+{% endif %}
+
+{% if not week_has_recipes %}
+<p class="empty-state">No recipes planned this week yet — add a recipe to a day to get started.</p>
+{% endif %}
+
+<form method="post" action="/plan/shop">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="start" value="{{ week_start_iso }}">
+  <button type="submit"{% if not week_has_recipes %} disabled{% endif %}>Add this week to the shopping list</button>
+</form>
+
+<form method="post" action="/plan/household" class="household-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="start" value="{{ week_start_iso }}">
+  <label>Household size
+    <input type="number" name="size" min="1" max="20" value="{{ household_size }}">
+  </label>
+  <button type="submit">Save</button>
+</form>
+
+<section class="plan-advice">
+  <h2>Ways to save effort</h2>
+  <p><a href="/plan/ai?start={{ week_start_iso }}">Suggest a week with AI</a></p>
+  {% if advices %}
+  <ul class="advice-list">
+    {% for advice in advices %}
+    <li class="advice advice-{{ advice.kind }}" data-kind="{{ advice.kind }}">
+      <span class="advice-kind">{{ advice.kind_label }}</span>
+      {{ advice.text }}
+      {% if advice.recipe_links %}
+      <span class="advice-recipes">
+        {% for link in advice.recipe_links %}
+        <a href="{{ link.url }}">{{ link.title }}</a>{% if not loop.last %} {% endif %}
+        {% endfor %}
+      </span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>Nothing to suggest yet. Add a few dinners, mark days that need lunch, and ideas appear here.</p>
+  {% endif %}
+</section>
+
+<section class="plan-grid">
+  {% for day in days %}
+  <article class="plan-day">
+    <h2>{{ day.heading }}</h2>
+    {% if day.needs_lunch %}<span class="badge lunch-badge">Lunch</span>{% endif %}
+    <form method="post" action="/plan/lunch" class="lunch-toggle">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="date" value="{{ day.iso }}">
+      <input type="hidden" name="start" value="{{ week_start_iso }}">
+      <input type="hidden" name="needed" value="0">
+      <label><input type="checkbox" name="needed" value="1"{% if day.needs_lunch %} checked{% endif %} onchange="this.form.submit()"> Needs lunch</label>
+    </form>
+    <ul class="plan-recipes">
+      {% for entry in day.entries %}
+      <li>
+        <a href="/recipes/{{ entry.recipe_id }}">{{ entry.title }}</a>
+        <form method="post" action="/plan/remove" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="date" value="{{ day.iso }}">
+          <input type="hidden" name="recipe_id" value="{{ entry.recipe_id }}">
+          <input type="hidden" name="start" value="{{ week_start_iso }}">
+          <button type="submit">Remove</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="/plan/add">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="date" value="{{ day.iso }}">
+      <input type="hidden" name="start" value="{{ week_start_iso }}">
+      <label>Recipe
+        <select name="recipe_id">
+          {% for recipe in recipes %}
+          <option value="{{ recipe.recipe_id }}">{{ recipe.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit">Add</button>
+    </form>
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Preview push — Recipeinator{% endblock %}
+{% block content %}
+<div class="recipe-actions">
+  <a class="btn btn-secondary" href="/sheet">Back to Sheet sync</a>
+  <a class="btn btn-secondary" href="/">Back to recipes</a>
+</div>
+
+<h1>Preview push to Google Sheet</h1>
+
+{% if error %}
+<div class="errors" role="alert">
+  <h2>Push blocked</h2>
+  <p>{{ error }}</p>
+</div>
+{% endif %}
+
+<section class="import-card">
+  <h2>Summary</h2>
+  <ul>
+    <li>Recipes to write: {{ app_row_count }}</li>
+    <li>Extra Sheet rows to keep: {{ preserved_count }}</li>
+    <li>Warnings: {{ plan.warnings|length }}</li>
+  </ul>
+</section>
+
+{% if plan.warnings %}
+<section class="{% if plan.needs_confirm %}errors{% else %}import-card{% endif %}">
+  <h2>Warnings ({{ plan.warnings|length }})</h2>
+  <ul>
+    {% for w in plan.warnings %}
+    <li>
+      <strong>{{ w.kind }}</strong>{% if w.recipe_id %} (<code>{{ w.recipe_id }}</code>){% endif %}:
+      {{ w.message }}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<form method="post" action="/sheet/push" class="import-card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="fingerprint" value="{{ plan.fingerprint }}">
+
+  {% if plan.needs_confirm %}
+  <p>
+    <label class="checkbox-inline">
+      <input type="checkbox" name="confirm_overwrite" value="1">
+      Overwrite the Sheet edits listed above
+    </label>
+  </p>
+  {% endif %}
+
+  <div class="form-actions">
+    <button type="submit">Push to Sheet</button>
+    <a class="btn btn-secondary" href="/sheet">Cancel</a>
+  </div>
+</form>
+{% endblock %}
