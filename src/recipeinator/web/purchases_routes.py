@@ -390,6 +390,11 @@ def register_purchases_routes(
                     upc=upc,
                     note=note,
                 )
+                if store:
+                    try:
+                        store_conn.set_setting("last_purchase_store", store)
+                    except Exception:
+                        pass
         except ValueError as exc:
             return templates.TemplateResponse(
                 request,
@@ -430,8 +435,8 @@ def register_purchases_routes(
         return Response(
             content=csv_text,
             status_code=200,
+            media_type="text/csv; charset=utf-8",
             headers={
-                "Content-Type": "text/csv",
                 "Content-Disposition": 'attachment; filename="purchases.csv"',
             },
         )

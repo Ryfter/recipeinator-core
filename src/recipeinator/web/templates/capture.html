@@ -1,31 +1,74 @@
 {% extends "base.html" %}
-{% block title %}Add from a photo or barcode — Recipeinator{% endblock %}
+{% block title %}Add from a receipt — Recipeinator{% endblock %}
 {% block content %}
-<h1>Add from a photo or barcode</h1>
+<h1>Add from a receipt</h1>
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 {% if errors %}<ul class="errors">{% for item in errors %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
 {% if notes %}<ul class="notes">{% for note in notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
 {% if mode == "review" %}
 <h2>Review purchases</h2>
+<p class="hint">Check the items you want to save, fix any names or prices, then press Save purchases.</p>
 <form method="post" action="/purchases/capture/save">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="review_submit" value="1">
   <div><label for="review-store">Store</label><input id="review-store" name="store" type="text" value="{{ store }}"></div>
   <div><label for="review-date">Date</label><input id="review-date" name="bought_on" type="date" value="{{ bought_on }}"></div>
   <input type="hidden" name="rows" value="{{ rows|length }}">
-  {% for row in rows %}
-  <fieldset>
-    <label><input id="keep-{{ loop.index0 }}" name="keep-{{ loop.index0 }}" type="checkbox" value="1" checked> Keep</label>
-    <div><label>Item <input id="item-{{ loop.index0 }}" name="item-{{ loop.index0 }}" type="text" value="{{ row.item }}"></label></div>
-    <div><label>Price <input id="price-{{ loop.index0 }}" name="price-{{ loop.index0 }}" type="number" step="0.01" min="0" inputmode="decimal" value="{{ row.price }}"></label></div>
-    <div><label>Quantity <input id="quantity-{{ loop.index0 }}" name="quantity-{{ loop.index0 }}" type="number" step="any" min="0" value="{{ row.quantity }}"></label></div>
-    <div><label>Size amount <input id="size_amount-{{ loop.index0 }}" name="size_amount-{{ loop.index0 }}" type="number" step="any" min="0" value="{{ row.size_amount }}"></label></div>
-    <div><label>Size unit <input id="size_unit-{{ loop.index0 }}" name="size_unit-{{ loop.index0 }}" type="text" value="{{ row.size_unit }}"></label></div>
-    <div><label>UPC <input id="upc-{{ loop.index0 }}" name="upc-{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.upc }}"></label></div>
-  </fieldset>
-  {% endfor %}
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="receipt-review-table">
+      <thead>
+        <tr>
+          <th>Keep</th>
+          <th>Item</th>
+          <th>Price</th>
+          <th>Qty</th>
+          <th>Size</th>
+          <th>Unit</th>
+          <th>UPC</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><input id="keep-{{ loop.index0 }}" name="keep-{{ loop.index0 }}" type="checkbox" value="1" aria-label="Keep {{ row.item }}" checked></td>
+        <td><input id="item-{{ loop.index0 }}" name="item-{{ loop.index0 }}" type="text" value="{{ row.item }}"></td>
+        <td><input id="price-{{ loop.index0 }}" name="price-{{ loop.index0 }}" type="number" step="0.01" min="0" inputmode="decimal" value="{{ row.price }}"></td>
+        <td><input id="quantity-{{ loop.index0 }}" name="quantity-{{ loop.index0 }}" type="number" step="any" min="0" value="{{ row.quantity }}"></td>
+        <td><input id="size_amount-{{ loop.index0 }}" name="size_amount-{{ loop.index0 }}" type="number" step="any" min="0" value="{{ row.size_amount }}"></td>
+        <td><input id="size_unit-{{ loop.index0 }}" name="size_unit-{{ loop.index0 }}" type="text" value="{{ row.size_unit }}"></td>
+        <td><input id="upc-{{ loop.index0 }}" name="upc-{{ loop.index0 }}" type="text" inputmode="numeric" value="{{ row.upc }}"></td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-state">No candidate items were found to review.</p>
+  {% endif %}
   <button type="submit">Save purchases</button>
 </form>
 {% else %}
+<section>
+  <h2>Paste receipt text</h2>
+  <p>Paste lines from a digital receipt or email receipt. Nothing is saved until you review and tick the rows you want.</p>
+  <form method="post" action="/purchases/capture/text" class="fields">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div>
+      <label for="receipt-text">Receipt lines</label>
+      <textarea id="receipt-text" name="receipt_text" rows="8" placeholder="Corner Market&#10;2026-04-01&#10;Unsalted Butter 16 oz  4.99&#10;2 x Whole Milk 64 fl oz  7.98" required></textarea>
+    </div>
+    <div>
+      <label for="receipt-text-store">Store (optional)</label>
+      <input id="receipt-text-store" name="store" type="text" value="{{ store }}">
+    </div>
+    <div>
+      <label for="receipt-text-date">Date (optional)</label>
+      <input id="receipt-text-date" name="bought_on" type="date" value="{{ bought_on }}">
+    </div>
+    <button type="submit">Parse receipt text</button>
+  </form>
+</section>
 {% if providers %}
 <section>
   <h2>From a photo</h2>

@@ -12,12 +12,14 @@ recipes. The web app also has a shopping list (`/shopping`), a **What can I make
 
 For everyday use — finding and scaling a recipe, printing, rating, **Made it**, the **Top 10**,
 same-name versions, and downloading a PDF — see the
-[plain-language user guide](docs/user-guide.md).
+[plain-language user guide](docs/user-guide.md). For step-by-step tasks with screenshots (adding
+recipes, cooking mode, the weekly menu and shopping list, prices, pantry, backups), see
+[How to use Recipeinator](docs/how-to-use.md).
 
 
 ## Screenshots
 
-Sample data only. See [the user guide](docs/user-guide.md) for the full visual tour.
+Sample data only. See [How to use Recipeinator](docs/how-to-use.md) for the full visual tour.
 
 ![Recipe list](docs/images/01-recipe-list.png)
 
@@ -332,5 +334,6 @@ MIT. See [LICENSE](LICENSE).
 | `recipeinator load DIR [--db PATH] [--overwrite]` | Load canonical Markdown recursively into SQLite. |
 | `recipeinator serve [--db PATH] [--config FILE] [--media-dir PATH] [--host ADDRESS] [--port NUMBER] [--allow-host NAME ...]` | Run the web app. |
 | `recipeinator backup DEST_DIR [--db PATH] [--media-dir PATH]` | Write a timestamped ZIP of the database and media. |
+| `recipeinator export-examples FILE.jsonl [--db PATH]` | Write the corrected import examples, one JSON object per line; never overwrites. |
 | `recipeinator sheet status\|push\|pull ...` | Check, push, or pull Google Sheet metadata. |
 | `recipeinator autostart install\|remove\|status [--dry-run]` | Manage the macOS login LaunchAgent. |

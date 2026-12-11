@@ -149,6 +149,7 @@ def test_shipped_allowlist_exact_entries() -> None:
         "LICENSE",
         ".gitignore",
         "docs/user-guide.md",
+        "docs/how-to-use.md",
         "docs/ai-setup.md",
         "docs/agents.md",
         "docs/devices.md",

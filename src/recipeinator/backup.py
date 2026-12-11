@@ -73,6 +73,29 @@ def _collect_media_files(media_dir: Path | None) -> list[tuple[Path, str]]:
     return collected
 
 
+_EXCLUDED_SETTING_KEYS: tuple[str, ...] = (
+    "kroger_client_id",
+    "kroger_client_secret",
+)
+
+
+def _scrub_secret_settings(conn: sqlite3.Connection) -> None:
+    """Remove secret API credentials from the temporary backup database copy."""
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'settings'"
+    ).fetchone()
+    if row is None:
+        return
+    placeholders = ", ".join("?" for _ in _EXCLUDED_SETTING_KEYS)
+    cursor = conn.execute(
+        f"DELETE FROM settings WHERE key IN ({placeholders})",
+        _EXCLUDED_SETTING_KEYS,
+    )
+    if cursor.rowcount:
+        conn.commit()
+        conn.execute("VACUUM")
+
+
 def _copy_database(source_db: Path, dest_dir: Path) -> Path:
     """Make a consistent DB copy with SQLite's online backup API; return its path."""
     try:
@@ -93,6 +116,7 @@ def _copy_database(source_db: Path, dest_dir: Path) -> Path:
                 source_conn.backup(dest_conn)
             finally:
                 source_conn.close()
+            _scrub_secret_settings(dest_conn)
         finally:
             dest_conn.close()
     except (OSError, sqlite3.Error) as exc:

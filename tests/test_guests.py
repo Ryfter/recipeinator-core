@@ -39,7 +39,7 @@ def fake_store(real_store: Any) -> FakeRecipeStore:
 
 
 def test_schema_version_is_ten():
-    assert SCHEMA_VERSION == 11
+    assert SCHEMA_VERSION == 14
 
 
 def test_add_get_list_update_and_delete_guest(store):

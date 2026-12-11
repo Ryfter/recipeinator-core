@@ -1,0 +1,72 @@
+{% extends "print_styles/_base.html" %}
+{% block sheet_content %}
+<main class="recipe-sheet sheet-index-card" data-layout="index-card">
+  <section class="card-face card-face-front">
+    <header class="card-face-header">
+      <h1 class="card-face-title">{{ recipe.title }}</h1>
+      <span class="card-side-tag">FRONT</span>
+    </header>
+    {% if meta_items or is_scaled %}
+    <div class="card-meta-strip">
+      {% for label, value in meta_items %}
+      <span><strong>{{ label }}:</strong> {{ value }}</span>
+      {% endfor %}
+      {% if is_scaled %}
+      <span><strong>Scaled:</strong> ×{{ factor_display }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="{% if print_picture_url %}card-front-grid{% else %}card-front-single{% endif %}">
+      <div class="card-ing-col">
+        <h2 class="card-section-label">Ingredients</h2>
+        {% for label, group_items in ingredient_sections %}
+          {% if label is not none %}
+          <h3 class="card-group-sub">{{ label }}</h3>
+          {% endif %}
+          <ul class="card-ing-list">
+            {% for ing in group_items %}
+            <li>
+              <span class="card-ing-amt">
+                {%- if is_scaled and ing.approximate -%}≈ {{ ing.amount }}{%- else -%}{{ ing.amount or '' }}{%- endif -%}
+                {%- if ing.unit %} {{ ing.unit }}{% endif -%}
+              </span>
+              {{ ing.name }}{% if ing.preparation %}, {{ ing.preparation }}{% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        {% endfor %}
+      </div>
+      {% if print_picture_url %}
+      <div>
+        <img class="print-picture" src="{{ print_picture_url }}" alt="{{ recipe.title }}">
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card-face card-face-back">
+    <header class="card-face-header">
+      <h2 class="card-face-title">{{ recipe.title }}</h2>
+      <span class="card-side-tag">BACK</span>
+    </header>
+
+    <h3 class="card-section-label">Method</h3>
+    {% for label, group_steps in instruction_sections %}
+      {% if label is not none %}
+      <h4 class="card-group-sub">{{ label }}</h4>
+      {% endif %}
+      <ol class="card-steps">
+        {% for step in group_steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ol>
+    {% endfor %}
+
+    {% if recipe.notes %}
+    <h3 class="card-section-label">Notes</h3>
+    <div class="prose-block">{{ recipe.notes }}</div>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

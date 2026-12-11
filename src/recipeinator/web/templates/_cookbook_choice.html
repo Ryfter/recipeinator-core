@@ -1,0 +1,16 @@
+{% set picked = cookbook.choice if cookbook else "" %}
+<fieldset class="cookbook-choice">
+  <legend>Cookbook</legend>
+  <p><label for="cookbook">These pages come from:</label><br>
+    <select id="cookbook" name="cookbook">
+      <option value=""{% if not picked %} selected{% endif %}>No cookbook</option>
+      {% for book in cookbooks or [] %}
+      <option value="{{ book.id }}"{% if picked == book.id|string %} selected{% endif %}>{{ book.title }}{% if book.rules %} (layout taught){% endif %}</option>
+      {% endfor %}
+      <option value="new"{% if picked == "new" %} selected{% endif %}>A new cookbook</option>
+    </select></p>
+  <p><label for="cookbook-title">New cookbook title:</label><br>
+    <input id="cookbook-title" name="cookbook_title" maxlength="120" value="{{ cookbook.title if cookbook and picked == 'new' else '' }}"></p>
+  <p><label for="cookbook-isbn">ISBN, if it has one (optional):</label><br>
+    <input id="cookbook-isbn" name="cookbook_isbn" maxlength="20" inputmode="numeric" value="{{ cookbook.isbn if cookbook and picked == 'new' else '' }}"></p>
+</fieldset>

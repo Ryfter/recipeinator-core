@@ -249,7 +249,7 @@ def test_first_visit_shows_form_only(monkeypatch):
     assert 'value="all"' in text
     assert "Must use all" in text
     assert "Any of them" in text
-    assert ">Pick</button>" in text
+    assert ">Pick one</button>" in text
     assert 'action="/suggest/random"' in text
     assert "Chicken Soup" not in text
     assert "No recipes match those choices." not in text
@@ -457,4 +457,4 @@ def test_link_from_suggest_page(monkeypatch):
     response = client.get("/suggest")
     assert response.status_code == 200
     assert 'href="/suggest/random"' in response.text
-    assert "Random pick" in response.text
+    assert "Pick one for me" in response.text

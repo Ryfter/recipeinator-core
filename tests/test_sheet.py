@@ -1193,3 +1193,55 @@ def test_cli_sheet_status_push_pull_and_serve_config(
     assert captured["sheet_settings"] == SheetSettings(
         key_file=key_path, sheet_id=FAKE_SHEET_ID, tab="Recipes"
     )
+
+
+def test_escape_cell_handles_newline_and_leading_whitespace() -> None:
+    for val in ("\n=HYPERLINK(\"https://example.com\")", "  =SUM(A1:A2)", " +1", " -2", " @cmd"):
+        escaped = escape_cell(val)
+        assert escaped == "'" + val
+        assert unescape_cell(escaped) == val
+    assert escape_cell("  normal text") == "  normal text"
+    assert unescape_cell("''=1") == "''=1"
+
+
+def test_sheet_settings_rejects_traversal_sheet_id(tmp_path: Path) -> None:
+    key_path, _ = _generate_sa_key(tmp_path)
+    with pytest.raises(ValueError):
+        SheetSettings(key_file=key_path, sheet_id="..")
+    with pytest.raises(ValueError):
+        SheetSettings(key_file=key_path, sheet_id="../other")
+
+
+def test_read_values_rejects_non_list_row_entries(tmp_path: Path) -> None:
+    key_path, _ = _generate_sa_key(tmp_path)
+
+    def _bad_rows(req: HttpRequest) -> HttpResponse:
+        if req.url == TOKEN_URL:
+            return HttpResponse(200, json.dumps({"access_token": FAKE_TOKEN, "expires_in": 3600}).encode())
+        return HttpResponse(200, json.dumps({"values": [None]}).encode())
+
+    client = SheetClient(SheetSettings(key_file=key_path, sheet_id=FAKE_SHEET_ID), _bad_rows)
+    with pytest.raises(SheetError, match="unexpected response"):
+        client.read_values()
+
+
+def test_push_does_not_emit_false_deleted_warning_when_removed_from_app(tmp_path: Path) -> None:
+    key_path, _ = _generate_sa_key(tmp_path)
+    db_path = tmp_path / "recipes.db"
+    server = FakeSheetServer()
+    client = SheetClient(SheetSettings(key_file=key_path, sheet_id=FAKE_SHEET_ID), server)
+
+    with open_store(db_path) as st:
+        assert st.add_markdown(render_markdown(_make_recipe("oat-bars", "Maple Oat Bars"))) == []
+        assert st.add_markdown(render_markdown(_make_recipe("pea-soup", "Split Pea Soup"))) == []
+        push(st, client)
+
+        # Remove pea-soup from the app DB while it still exists on the Sheet.
+        st._conn.execute("DELETE FROM recipes WHERE recipe_id = ?", ("pea-soup",))
+        st._conn.commit()
+        plan = plan_push(st, client)
+
+    kinds = [(w.kind, w.recipe_id, w.blocking) for w in plan.warnings]
+    assert ("unknown", "pea-soup", False) in kinds
+    assert not any(w.kind == "deleted" and w.recipe_id == "pea-soup" for w in plan.warnings)
+    assert not plan.needs_confirm

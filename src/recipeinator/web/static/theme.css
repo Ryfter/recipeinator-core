@@ -24,8 +24,6 @@
   .backup-failing { background: var(--err-bg); color: var(--err-text); }
 
   body, body.page-list { padding: 0 1rem 3rem; font-size: 1.0125rem; }
-  body.page-list header.topbar { padding-block: 0.6rem; margin-bottom: 1rem; }
-  body.page-list header.topbar a.brand { font-size: 1.35rem; }
   td { font-variant-numeric: tabular-nums; }
   #recipe-table td:nth-child(8), .made-cell { white-space: nowrap; }
   h1, h2, h3, header.topbar a.brand { font-family: var(--serif); text-wrap: balance; letter-spacing: -0.005em; }
@@ -95,11 +93,12 @@
   .cook-now { text-decoration: none; padding: 0.55rem 1.2rem; font-weight: 600; white-space: nowrap; }
   #ingredients .table-wrap { background: transparent; border: 0; }
   #ingredients thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  #ingredients .ing-table td { border-bottom: 1px dotted var(--border); padding-block: 0.5rem; }
+  #ingredients .ing-table td { border-bottom: 1px dotted var(--border); padding-block: 0.5rem; vertical-align: top; line-height: 1.4; }
   #ingredients .ing-table td:first-child {
-    font-weight: 700; font-size: 1.1rem; font-variant-numeric: tabular-nums;
-    background: linear-gradient(transparent 22%, var(--butter) 22% 80%, transparent 80%);
+    font-weight: 700; font-size: 1.05rem; font-variant-numeric: tabular-nums; color: var(--accent); padding-left: 0.35rem;
   }
+  #ingredients .ing-table th:not(:nth-last-child(1)),
+  #ingredients .ing-table td:not(:nth-last-child(1)) { padding-right: 0.6rem; }
   #instructions ol { list-style: none; counter-reset: step; padding: 0; }
   #instructions li {
     counter-increment: step; position: relative; padding: 0 0 1.1rem 3rem; line-height: 1.6; max-width: 68ch;
@@ -215,3 +214,20 @@
   .use-by-list li.is-soon { background: var(--needs-bg); color: var(--needs-text); border-radius: 8px; }
   .use-by-list form { margin: 0; }
 }
+
+  /* The three actions beside a recipe's title share one size and shape: Start cooking leads, the others are quiet. */
+  .recipe-title-row { gap: 0.5rem 0.6rem; }
+  .recipe-title-row :is(.cook-now, .made-quick-btn, .add-to > summary) {
+    display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+    min-height: 2.5rem; padding: 0 1.1rem; border-radius: 999px;
+    font-size: 0.95rem; font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none;
+  }
+  .recipe-title-row :is(.made-quick-btn, .add-to > summary) {
+    background: var(--raised); color: var(--text); border: 1px solid var(--border);
+  }
+  .recipe-title-row :is(.made-quick-btn, .add-to > summary):hover { background: var(--hover); }
+  @media (max-width: 640px) {
+    .recipe-title-row { justify-content: flex-start; }
+    .recipe-title-row h1 { flex: 1 1 100%; }
+    .recipe-title-row :is(.cook-now, .made-quick-btn, .add-to > summary) { padding: 0 0.85rem; font-size: 0.9rem; }
+  }

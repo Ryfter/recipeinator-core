@@ -17,6 +17,7 @@ from recipeinator import config
 from recipeinator.format import _split_table_row, parse_markdown, render_markdown
 from recipeinator.media import MAX_PICTURES, is_managed_path
 from recipeinator.model import (
+    CAPTURE_TYPES,
     FLAG_VALUES,
     MADE_EARLIEST,
     MADE_MAX_ENTRIES,
@@ -29,6 +30,7 @@ from recipeinator.model import (
     Recipe,
     VERSION_MAX_CHARS,
     format_made,
+    normalize_source_type,
     parse_made,
     recipe_pictures,
 )
@@ -65,6 +67,7 @@ _UPDATABLE_INFO_FIELDS: frozenset[str] = frozenset(
         "Review",
         "Version",
         "Private",
+        "Capture type",
         *SOURCE_DETAIL_FIELDS,
     )
 )
@@ -244,6 +247,60 @@ MIGRATIONS: tuple[str, ...] = (
         ok INTEGER NOT NULL DEFAULT 1
     );
     CREATE INDEX idx_agent_activity_at ON agent_activity(id DESC);
+    """,
+    """
+    CREATE TABLE cookbooks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        isbn TEXT NOT NULL DEFAULT '',
+        rules_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE import_examples (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        cookbook_id INTEGER REFERENCES cookbooks(id) ON DELETE SET NULL,
+        source_text TEXT NOT NULL,
+        guessed_markdown TEXT NOT NULL DEFAULT '',
+        final_markdown TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kroger_price_cache (
+        item_key TEXT NOT NULL,
+        location_id TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        matches_json TEXT NOT NULL DEFAULT '[]',
+        PRIMARY KEY (item_key, location_id)
+    );
+    CREATE TABLE IF NOT EXISTS kroger_item_choices (
+        item_key TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        size TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL DEFAULT 0
+    );
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS barcode_cache (
+        barcode TEXT PRIMARY KEY,
+        name TEXT NOT NULL DEFAULT '',
+        source TEXT NOT NULL DEFAULT '',
+        fetched_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS pantry_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item TEXT NOT NULL,
+        barcode TEXT NOT NULL DEFAULT '',
+        action TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        local_date TEXT NOT NULL,
+        device_label TEXT NOT NULL DEFAULT '',
+        device_summary TEXT NOT NULL DEFAULT '',
+        who TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_pantry_events_id ON pantry_events(id DESC);
+    CREATE INDEX IF NOT EXISTS idx_pantry_events_action_date ON pantry_events(action, local_date);
     """,
 )
 
@@ -1437,7 +1494,14 @@ class Store:
                     raise ValueError(
                         f"invalid status {val!r}; allowed values: {allowed}"
                     )
+            elif key == "Capture type":
+                if val and val not in CAPTURE_TYPES:
+                    allowed = ", ".join(CAPTURE_TYPES)
+                    raise ValueError(
+                        f"invalid capture type {val!r}; allowed values: {allowed}"
+                    )
             elif key == "Source type":
+                val = normalize_source_type(val)
                 if val and val not in _SOURCE_TYPES_SET:
                     allowed = ", ".join(SOURCE_TYPES)
                     raise ValueError(

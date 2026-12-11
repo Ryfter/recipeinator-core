@@ -595,7 +595,9 @@ def test_print_views_sizes_styles_scaling_and_constraints(tmp_path: Path) -> Non
 
     assert client.get("/recipes/missing/print").status_code == 404
     assert client.get("/recipes/maple-oat-bars/print?size=poster").status_code == 400
-    assert client.get("/recipes/maple-oat-bars/print?style=neon").status_code == 400
+    bad_style_resp = client.get("/recipes/maple-oat-bars/print?style=neon")
+    assert bad_style_resp.status_code == 200
+    assert "style-plain" in bad_style_resp.text
     assert client.get("/recipes/maple-oat-bars/print?scale=bad").status_code == 400
 
     size_specs = {

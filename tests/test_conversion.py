@@ -39,7 +39,7 @@ def _recipe(info: dict[str, str]) -> Recipe:
     )
 
 
-def test_origin_box_shows_only_for_converted_recipes(tmp_path: Path) -> None:
+def test_no_origin_warning_on_the_recipe_page(tmp_path: Path) -> None:
     db = tmp_path / "c.db"
     converted = _recipe(
         {"Conversion": "Converted and structured by an AI from a .txt file on 2026-12-06.", "Import review": "Needs review"}
@@ -51,10 +51,10 @@ def test_origin_box_shows_only_for_converted_recipes(tmp_path: Path) -> None:
     client = TestClient(create_app(db))
 
     page = client.get("/recipes/plain-soup").text
-    box = page.split('id="origin-box"', 1)[1].split("</aside>", 1)[0]
-    assert "converted from another form" in box
-    assert "Something may have changed" in box
-    assert "Needs review" in box
-    assert page.index('id="origin-box"') < page.index('id="instructions"')
+    assert 'id="origin-box"' not in page
+    assert "converted from another form" not in page
+    assert "Something may have changed" not in page
+    assert "compare it with your original" not in page
+    assert "Mark reviewed" in page  # the Needs review flag itself is kept
 
     assert 'id="origin-box"' not in client.get("/recipes/plain-stew").text

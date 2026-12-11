@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from recipeinator.model import INFO_FIELDS, VERSION_MAX_CHARS, Ingredient, Recipe
+from recipeinator.model import INFO_FIELDS, VERSION_MAX_CHARS, Ingredient, Recipe, normalize_source_type
 
 _KNOWN_SECTIONS: frozenset[str] = frozenset(
     {"Recipe Info", "Story", "Picture", "Ingredient List", "Instructions", "Notes"}
@@ -370,6 +370,8 @@ def _parse_recipe_info(
         key, value = cells
         if not key:
             raise ValueError(f"line {row_no}: empty field name in Recipe Info")
+        if key == "Source type":
+            value = normalize_source_type(value)  # 'Recipe book' is read as 'Cookbook'
         info[key] = value
 
     return info, info.get("Recipe ID", "")

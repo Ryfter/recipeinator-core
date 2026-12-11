@@ -15,6 +15,7 @@ from typing import Any
 from recipeinator import agent_ops
 
 MAX_ROUNDS = 6
+MAX_CALLS_PER_ROUND = 4
 MAX_RESULT_CHARS = 6000
 MAX_TEXT = 500
 
@@ -77,23 +78,44 @@ def ask(store: Any, supplier: Any, text: str, history: Sequence[dict[str, str]] 
     offered = tools()
     names = {tool["function"]["name"] for tool in offered}
     did: list[str] = []
+    checked_allergies = False
     for _ in range(MAX_ROUNDS):
         message = supplier.chat(messages, offered)
-        calls = message.get("tool_calls") or []
+        raw_calls = message.get("tool_calls") or []
+        calls = [c for c in raw_calls if isinstance(c, dict)][:MAX_CALLS_PER_ROUND]
         if not calls:
-            return {"reply": str(message.get("content") or "").strip() or "Done.", "did": did}
+            reply = str(message.get("content") or "").strip() or "Done."
+            if checked_allergies and "label" not in reply.casefold():
+                reply = f"{reply} {agent_ops.CAUTION_SENTENCE}"
+            return {"reply": reply, "did": did}
         messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
         for call in calls:
-            function = call.get("function") or {}
+            function = call.get("function")
+            if not isinstance(function, dict):
+                function = {}
             name = str(function.get("name") or "")
             try:
                 if name not in names:
                     raise agent_ops.OpError(f"Unknown operation '{name}'.")
-                arguments = json.loads(function.get("arguments") or "{}")
+                raw_args = function.get("arguments")
+                if isinstance(raw_args, dict):
+                    arguments = raw_args
+                else:
+                    arguments = json.loads(raw_args or "{}")
+                if not isinstance(arguments, dict):
+                    raise agent_ops.OpError("Arguments must be a JSON object.")
+                if name == "import_recipe_url":
+                    url_arg = str(arguments.get("url") or "").strip()
+                    if not url_arg or url_arg not in text:
+                        raise agent_ops.OpError(
+                            "Can only import a web address that the user asked for."
+                        )
                 result: Any = agent_ops.call(store, name, arguments, channel="assistant", actor=actor)
+                if name == "check_recipe_for_guests":
+                    checked_allergies = True
                 if agent_ops.OPERATIONS[name][1] == "write":
                     did.append(_describe(name, arguments))
-            except (agent_ops.OpError, ValueError) as exc:
+            except (agent_ops.OpError, ValueError, TypeError) as exc:
                 result = {"error": str(exc)}
             messages.append({
                 "role": "tool", "tool_call_id": call.get("id") or name,

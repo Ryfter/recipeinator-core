@@ -12,6 +12,7 @@ from recipeinator.format import (
     parse_markdown,
 )
 from recipeinator.model import (
+    CAPTURE_TYPES,
     FLAG_VALUES,
     INFO_FIELDS,
     MADE_EARLIEST,
@@ -21,12 +22,14 @@ from recipeinator.model import (
     SOURCE_RELATIONS,
     SOURCE_TYPES,
     STATUS_VALUES,
+    normalize_source_type,
 )
 
 _INFO_FIELDS_SET: frozenset[str] = frozenset(INFO_FIELDS + ("Private",))
 _INFO_FIELDS_BY_LOWER: dict[str, str] = {f.lower(): f for f in INFO_FIELDS}
 _STATUS_VALUES_SET: frozenset[str] = frozenset(STATUS_VALUES)
 _SOURCE_TYPES_SET: frozenset[str] = frozenset(SOURCE_TYPES)
+_CAPTURE_TYPES_SET: frozenset[str] = frozenset(CAPTURE_TYPES)
 _SOURCE_RELATIONS_SET: frozenset[str] = frozenset(SOURCE_RELATIONS)
 _FLAG_VALUES_SET: frozenset[str] = frozenset(FLAG_VALUES)
 _RATING_VALUES_SET: frozenset[str] = frozenset(RATING_VALUES)
@@ -212,7 +215,16 @@ def validate_markdown(text: str) -> list[Problem]:
                         row_no,
                     )
                 )
-            elif field_name == "Source type" and value not in _SOURCE_TYPES_SET:
+            elif field_name == "Capture type" and value not in _CAPTURE_TYPES_SET:
+                allowed = ", ".join(CAPTURE_TYPES)
+                problems.append(
+                    Problem(
+                        "BAD_CAPTURE_TYPE",
+                        f"invalid Recipe Info Capture type '{value}'; allowed values: {allowed}",
+                        row_no,
+                    )
+                )
+            elif field_name == "Source type" and normalize_source_type(value) not in _SOURCE_TYPES_SET:
                 allowed = ", ".join(SOURCE_TYPES)
                 problems.append(
                     Problem(

@@ -1,0 +1,8 @@
+{#- Icons for cooking methods and source types (drawings live in recipeinator/web/icons.py).
+    icon(name, label=None):
+      - with label: role="img", aria-label and a <title> hover tooltip (use when no words are shown);
+      - without label: aria-hidden="true" (use when the same words are written next to it).
+    An unknown name draws the neutral fallback; it never raises. In a bare Jinja environment
+    without icons.install() (some tests render templates that way) it draws nothing.
+    Import with: {% from "_icons.html" import icon %} -#}
+{%- macro icon(name, label=None) -%}{% if icon_svg is defined %}{{ icon_svg(name, label) }}{% endif %}{%- endmacro -%}

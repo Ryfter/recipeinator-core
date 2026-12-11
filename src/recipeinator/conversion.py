@@ -4,6 +4,47 @@ from __future__ import annotations
 
 from pathlib import Path
 
+_PHOTO = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".tif", ".tiff", ".bmp")
+_DOCUMENT = (".doc", ".docx", ".rtf", ".odt", ".pages")
+_TEXT = (".txt", ".md", ".markdown", ".text")
+_WEB = (".html", ".htm")
+
+
+def capture_type(filename: str) -> str:
+    """The Capture type for a file name: Photo, PDF, Document, Web page, Text, Other app file, Zip import.
+
+    An empty name means pasted text.
+    """
+    suffix = Path(filename or "").suffix.lower()
+    if not filename or suffix in _TEXT:
+        return "Text"
+    if suffix in _PHOTO:
+        return "Photo"
+    if suffix == ".pdf":
+        return "PDF"
+    if suffix in _WEB:
+        return "Web page"
+    if suffix == ".zip":
+        return "Zip import"
+    if suffix in (".paprikarecipes", ".paprikarecipe"):
+        return "Other app file"
+    return "Document"
+
+
+def with_capture_type(markdown: str, value: str) -> str:
+    """The recipe Markdown with its Capture type set to value; unchanged if it cannot be read."""
+    from recipeinator.format import parse_markdown, render_markdown
+
+    try:
+        recipe = parse_markdown(markdown)
+        if recipe.info.get("Capture type") == value:
+            return markdown
+        recipe.info["Capture type"] = value
+        return render_markdown(recipe)
+    except ValueError:
+        return markdown
+
+
 _FLAG_TEXT = {
     "no_ingredients": "no ingredients were found",
     "no_instructions": "no instructions were found",

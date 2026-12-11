@@ -12,6 +12,7 @@ import logging
 import math
 from pathlib import Path
 import re
+import threading
 import time
 from typing import Any
 from urllib.parse import quote
@@ -23,6 +24,7 @@ from recipeinator.model import (
     REVIEW_MAX_CHARS,
     SOURCE_RELATIONS,
     SOURCE_TYPES,
+    SOURCE_TYPE_ALIASES,
     STATUS_VALUES,
     Recipe,
     parse_made,
@@ -66,7 +68,8 @@ _EDITABLE_COLUMNS: tuple[str, ...] = tuple(
     col for col in SHEET_COLUMNS if col not in _READ_ONLY_SET
 )
 
-_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r")
+_TRIGGER_CHARS: tuple[str, ...] = ("=", "+", "-", "@")
+_FORMULA_PREFIXES: tuple[str, ...] = ("=", "+", "-", "@", "\t", "\r", "\n")
 _OAUTH_ERR_CODE_RE = re.compile(r"[a-z_]+", re.ASCII)
 
 _STATUS_VALUES_SET: frozenset[str] = frozenset(STATUS_VALUES)
@@ -78,7 +81,8 @@ _SOURCE_RELATIONS_SET: frozenset[str] = frozenset(SOURCE_RELATIONS)
 _CANONICAL_ENUM_MAPS: dict[str, dict[str, str]] = {
     "Status": {v.casefold(): v for v in STATUS_VALUES},
     "Flag": {v.casefold(): v for v in FLAG_VALUES},
-    "Source type": {v.casefold(): v for v in SOURCE_TYPES},
+    # 'Recipe book' rows from before the rename still read, as 'Cookbook'.
+    "Source type": {**SOURCE_TYPE_ALIASES, **{v.casefold(): v for v in SOURCE_TYPES}},
     "Source relation": {v.casefold(): v for v in SOURCE_RELATIONS},
 }
 
@@ -156,6 +160,7 @@ class SheetSettings:
     def __post_init__(self) -> None:
         if not isinstance(self.key_file, Path):
             object.__setattr__(self, "key_file", Path(self.key_file))
+        object.__setattr__(self, "sheet_id", _parse_sheet_id(self.sheet_id))
         if not self.tab or not self.tab.strip():
             object.__setattr__(self, "tab", DEFAULT_TAB)
 
@@ -183,16 +188,23 @@ def _sheet_target(settings: SheetSettings) -> str:
     ).hexdigest()
 
 
+def _needs_escape(value: str) -> bool:
+    return bool(value) and (
+        value[0] in _FORMULA_PREFIXES
+        or value.lstrip().startswith(_TRIGGER_CHARS)
+    )
+
+
 def escape_cell(value: str) -> str:
     """Prefix spreadsheet formula trigger characters with a leading apostrophe."""
-    if value and value[0] in _FORMULA_PREFIXES:
+    if _needs_escape(value):
         return "'" + value
     return value
 
 
 def unescape_cell(value: str) -> str:
     """Strip a leading apostrophe only when it escapes a formula trigger character."""
-    if len(value) >= 2 and value[0] == "'" and value[1] in _FORMULA_PREFIXES:
+    if len(value) >= 2 and value[0] == "'" and _needs_escape(value[1:]):
         return value[1:]
     return value
 
@@ -329,47 +341,53 @@ class SheetClient:
         self._transport = transport
         self._clock = clock
         self.target: str = _sheet_target(settings)
+        self._lock = threading.Lock()
         self._sa_email: str | None = None
         self._sa_key_id: str | None = None
         self._sa_key_pem: bytes | None = None
         self._access_token: str | None = None
         self._token_expires_at: float = 0.0
 
-    def _load_key(self) -> None:
-        if self._sa_key_pem is not None:
-            return
-        try:
-            raw_bytes = self._settings.key_file.read_bytes()
-        except OSError:
-            raise SheetError(
-                "the service-account key file was not found (check sheet_key_file in the config)"
-            ) from None
+    def _load_key(self) -> tuple[str, bytes, str | None]:
+        with self._lock:
+            if self._sa_key_pem is not None and self._sa_email is not None:
+                return self._sa_email, self._sa_key_pem, self._sa_key_id
+            try:
+                raw_bytes = self._settings.key_file.read_bytes()
+            except OSError:
+                raise SheetError(
+                    "the service-account key file was not found (check sheet_key_file in the config)"
+                ) from None
 
-        try:
-            data = json.loads(raw_bytes.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            raise SheetError("the service-account key file is not valid") from None
+            try:
+                data = json.loads(raw_bytes.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                raise SheetError("the service-account key file is not valid") from None
 
-        if not isinstance(data, dict) or data.get("type") != "service_account":
-            raise SheetError("the service-account key file is not valid")
+            if not isinstance(data, dict) or data.get("type") != "service_account":
+                raise SheetError("the service-account key file is not valid")
 
-        email = data.get("client_email")
-        key_pem = data.get("private_key")
-        key_id = data.get("private_key_id")
+            email = data.get("client_email")
+            key_pem = data.get("private_key")
+            key_id = data.get("private_key_id")
 
-        if (
-            not isinstance(email, str)
-            or not email.strip()
-            or not isinstance(key_pem, str)
-            or not key_pem.strip()
-        ):
-            raise SheetError("the service-account key file is not valid")
+            if (
+                not isinstance(email, str)
+                or not email.strip()
+                or not isinstance(key_pem, str)
+                or not key_pem.strip()
+            ):
+                raise SheetError("the service-account key file is not valid")
 
-        self._sa_email = email.strip()
-        self._sa_key_pem = key_pem.encode("utf-8")
-        self._sa_key_id = (
-            key_id.strip() if isinstance(key_id, str) and key_id.strip() else None
-        )
+            sa_email = email.strip()
+            sa_key_pem = key_pem.encode("utf-8")
+            sa_key_id = (
+                key_id.strip() if isinstance(key_id, str) and key_id.strip() else None
+            )
+            self._sa_email = sa_email
+            self._sa_key_id = sa_key_id
+            self._sa_key_pem = sa_key_pem
+            return sa_email, sa_key_pem, sa_key_id
 
     def _send(self, req: HttpRequest) -> HttpResponse:
         try:
@@ -381,18 +399,19 @@ class SheetClient:
 
     def _get_token(self) -> str:
         now_f = self._clock()
-        if self._access_token is not None and now_f < self._token_expires_at:
-            return self._access_token
+        with self._lock:
+            token = self._access_token
+            if token is not None and now_f < self._token_expires_at:
+                return token
 
-        self._load_key()
-        assert self._sa_email is not None and self._sa_key_pem is not None
+        sa_email, sa_key_pem, sa_key_id = self._load_key()
 
         iat = int(now_f)
         header: dict[str, str] = {"alg": "RS256", "typ": "JWT"}
-        if self._sa_key_id is not None:
-            header["kid"] = self._sa_key_id
+        if sa_key_id is not None:
+            header["kid"] = sa_key_id
         claims: dict[str, Any] = {
-            "iss": self._sa_email,
+            "iss": sa_email,
             "scope": SHEETS_SCOPE,
             "aud": TOKEN_URL,
             "iat": iat,
@@ -405,7 +424,7 @@ class SheetClient:
             json.dumps(claims, sort_keys=True, separators=(",", ":")).encode("utf-8")
         )
         signing_input = f"{header_b64}.{claims_b64}".encode("ascii")
-        sig_b64 = _b64url(_sign_rs256(signing_input, self._sa_key_pem))
+        sig_b64 = _b64url(_sign_rs256(signing_input, sa_key_pem))
         assertion = f"{header_b64}.{claims_b64}.{sig_b64}"
 
         body = (
@@ -455,16 +474,18 @@ class SheetClient:
         else:
             expires_in = float(raw_exp)
 
-        self._access_token = access_token
-        self._token_expires_at = iat + expires_in - 60
+        with self._lock:
+            self._access_token = access_token
+            self._token_expires_at = iat + expires_in - 60
         return access_token
 
     def _check_sheets_response(self, resp: HttpResponse) -> None:
         if 200 <= resp.status < 300:
             return
         if resp.status == 401:
-            self._access_token = None
-            self._token_expires_at = 0.0
+            with self._lock:
+                self._access_token = None
+                self._token_expires_at = 0.0
             raise SheetError("authorization failed")
         if resp.status == 403:
             raise SheetError("Share the Sheet with the service account (Editor)")
@@ -505,7 +526,9 @@ class SheetClient:
         values = data.get("values")
         if values is None:
             return []
-        if not isinstance(values, list):
+        if not isinstance(values, list) or not all(
+            isinstance(row, list) for row in values
+        ):
             raise SheetError("Google returned an unexpected response")
         logger.debug("read %d row(s) from Sheet", len(values))
         return values
@@ -742,7 +765,7 @@ def _plan_push_internal(
             )
 
         for rid in sorted(base):
-            if rid not in seen_app_ids:
+            if rid in app_rows_by_id and rid not in seen_app_ids:
                 warnings.append(
                     PushWarning(
                         kind="deleted",

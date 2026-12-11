@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import inspect
+import os
 import re
+import secrets
+import tempfile
 from dataclasses import replace as _dataclass_replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,11 +17,26 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from recipeinator import webimport
+from recipeinator.ai_providers import ProviderConfig, default_supplier_factory, host_kind, provider_host
+from recipeinator.aisettings import ById, awake_map, pick
 from recipeinator.format import parse_markdown, render_markdown
 from recipeinator.model import slug_id
 from recipeinator.store import open_store
 
-__all__ = ["register_webimport_routes"]
+__all__ = ["register_webimport_routes", "READ_PAGE"]
+
+# Pages fetched with no recipe markup, kept while the cook chooses what to do with the text.
+_PAGE_STASH_LIMIT = 6
+_NO_RECIPE = "NO RECIPE"
+READ_PAGE = (
+    "Find the single recipe in this web page text and copy it exactly. Copy every word and number as written, "
+    "including amounts and units; never invent, convert, correct or guess an amount. Ignore menus, links, comments "
+    "and copyright lines. Reply as plain text: the recipe title on the first line. Right after the title, only "
+    "when the page states them: a line 'Servings: N' with the servings or yield as written, and a line "
+    "'From: <author>' with the person the recipe is credited to; never invent either. Then a line 'Ingredients' "
+    "with one ingredient per line, then a line 'Instructions' with one step per line. Put any notes at the end. "
+    f"If there is no recipe in the text, reply exactly {_NO_RECIPE}. Reply with the text only."
+)
 
 _ID_LINE_RE = webimport._ID_LINE_RE
 _TABLE_ID_RE = webimport._TABLE_ID_RE
@@ -152,10 +171,100 @@ def _result_id(result: Any) -> str:
     return ""
 
 
+def _as_web_page(markdown: str, url: str) -> str:
+    """The converted recipe marked as from the web page at url: Source type Website, Source, Capture type."""
+    markdown = markdown.replace("from a .txt file", "from a web page")
+    try:
+        recipe = parse_markdown(markdown)
+    except ValueError:
+        return markdown
+    recipe.info["Source type"] = "Website"
+    if url:
+        recipe.info["Source"] = url
+        recipe.info.setdefault("Source relation", "Based on")
+    recipe.info["Capture type"] = "Web page"
+    try:
+        return render_markdown(recipe)
+    except ValueError:
+        return markdown
+
+
+def _converted(text: str, taken: set[str]) -> tuple[str, str]:
+    """The first recipe the rule-based converter finds in text, and why not when it finds none."""
+    from recipeinator.pipeline import process_file_all
+    from recipeinator.plugins.registry import discover
+
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "web page.txt"
+        source.write_text(text, encoding="utf-8")
+        # No AI here: the reader computer has already answered, and nothing else leaves this computer.
+        results = process_file_all(source, discover(), None, taken, date.today().isoformat())
+    found = [markdown for _, markdown in results if markdown]
+    detail = "; ".join(dict.fromkeys(outcome.detail for outcome, md in results if not md and outcome.detail))
+    return (found[0] if found else ""), detail
+
+
 def register_webimport_routes(
-    app: Any, templates: Any, *, db_path: Path | str, importer=None
+    app: Any,
+    templates: Any,
+    *,
+    db_path: Path | str,
+    importer=None,
+    providers: Any = (),
+    supplier_factory: Any = None,
 ) -> None:
     """Register the web-page import pages."""
+    factory = supplier_factory or default_supplier_factory
+    by_id = ById(providers)
+    pages: dict[str, dict[str, str]] = {}
+
+    def kind(provider: ProviderConfig) -> str:
+        return host_kind(provider_host(provider))
+
+    def reader_options() -> list[dict[str, Any]]:
+        from recipeinator.web.photo_routes import _WHERE
+
+        awake = awake_map(list(providers))
+        return [
+            {"id": p.id, "label": f"{p.label} ({_WHERE[kind(p)]})", "kind": kind(p), "awake": awake.get(p.id, True)}
+            for p in sorted(providers, key=lambda p: kind(p) != "local")
+        ]
+
+    def default_reader() -> ProviderConfig | None:
+        """Like the photo import: a model on this computer; else the last one used, or the first awake on your
+        network. A model online is only used when chosen."""
+        from recipeinator.web.photo_routes import _LAST_READER_KEY
+
+        local = [p for p in providers if kind(p) == "local"]
+        if local:
+            return local[0]
+        with open_store(db_path) as store:
+            last = store.get_setting(_LAST_READER_KEY) or ""
+        return pick([p for p in providers if kind(p) != "internet"], last)
+
+    def keep_page(url: str, title: str, text: str) -> str:
+        token = secrets.token_urlsafe(16)
+        pages[token] = {"url": url, "title": title, "text": text[: webimport.MAX_PAGE_TEXT]}
+        while len(pages) > _PAGE_STASH_LIMIT:
+            pages.pop(next(iter(pages)))
+        return token
+
+    def choice_page(request: Request, token: str, *, selected: str = "", **extra: Any) -> HTMLResponse:
+        found = pages[token]
+        if not selected:
+            ready = default_reader()
+            selected = ready.id if ready else ""
+        context = _context(request, url=found["url"], title=found["title"])
+        context.update({
+            "fallback": True, "page_token": token, "page_title": found["title"], "page_url": found["url"],
+            "readers": reader_options() if providers else [], "selected": selected,
+            "no_reader": not providers or not selected, "warning": "", "warning_host": "",
+            "page_text": "", "show_text": False,
+        })
+        context.update(extra)
+        if "problems" in extra:
+            context["problems"] = _problem_texts(extra["problems"])
+        return templates.TemplateResponse(request, "webimport.html", context)
 
     def _context(
         request: Request,
@@ -227,6 +336,15 @@ def register_webimport_routes(
             problems = getattr(result, "problems", ())
         markdown_text = "" if markdown is None else str(markdown)
         problem_list = _problem_texts(problems)
+        text = (result.get("page_text") if isinstance(result, dict) else getattr(result, "page_text", "")) or ""
+        if (ok is False or not markdown_text.strip()) and str(text).strip():
+            # No recipe markup, but the page has text: offer to read it rather than stop here.
+            if isinstance(result, dict):
+                page_title, page_url = result.get("page_title", ""), result.get("page_url", "")
+            else:
+                page_title, page_url = getattr(result, "page_title", ""), getattr(result, "page_url", "")
+            token = keep_page(str(page_url or url), str(page_title or ""), str(text))
+            return choice_page(request, token)
         if ok is False or not markdown_text.strip():
             if not problem_list:
                 problem_list = ["That recipe could not be imported."]
@@ -304,3 +422,93 @@ def register_webimport_routes(
             )
         redirect_id = _result_id(result) or final_id or _extract_id(final_markdown)
         return RedirectResponse(url=f"/recipes/{redirect_id}", status_code=303)
+
+    @app.post("/import/web/text", response_class=HTMLResponse)
+    async def web_import_text(request: Request) -> HTMLResponse:
+        """The no-markup fallback: show the page text, or have the reader computer pick the recipe out of it."""
+        from recipeinator.web.photo_routes import _HOSTS_KEY, _LAST_READER_KEY, _ONE_AT_A_TIME, why
+
+        form = await request.form()
+        token = str(form.get("page_token") or "")
+        if token not in pages:
+            return templates.TemplateResponse(
+                request, "webimport.html",
+                _context(request, problems=["That page is no longer ready. Fetch it again."]),
+            )
+        found = pages[token]
+        if form.get("action") != "ai":
+            return choice_page(request, token, show_text=True, page_text=found["text"])
+
+        explicit = str(form.get("reader") or "")
+        provider = by_id.get(explicit) if explicit else default_reader()
+        if provider is None:
+            if explicit:
+                return choice_page(request, token, problems=["Choose a reader computer."])
+            return choice_page(
+                request, token,
+                problems=["No reader computer is awake. Wake one and try again, or use Show me the page text."],
+            )
+        if kind(provider) == "internet":
+            host = provider_host(provider)
+            with open_store(db_path) as store:
+                remembered = (store.get_setting(_HOSTS_KEY) or "").split()
+            if host not in remembered and form.get("confirm_cloud") != "1":
+                return choice_page(
+                    request, token, selected=provider.id, warning_host=host,
+                    warning=f"This sends the text of that public page to {host}, which is not this computer. "
+                    "Approve to continue.",
+                )
+            if form.get("remember") == "1" and host not in remembered:
+                with open_store(db_path) as store:
+                    store.set_setting(_HOSTS_KEY, " ".join([*remembered, host]))
+        api_key = None
+        if provider.api_key_env:
+            api_key = os.environ.get(provider.api_key_env)
+            if not api_key:
+                return choice_page(
+                    request, token, selected=provider.id,
+                    problems=[f"{provider.api_key_env} is not set, so nothing was sent."],
+                )
+
+        # Only the fetched page's visible text and its address go to the reader computer.
+        prompt = f"{READ_PAGE}\n\nWeb page address: {found['url']}\n\nWeb page text:\n{found['text'][: webimport.MAX_PAGE_TEXT]}"
+
+        def ask() -> str:
+            with _ONE_AT_A_TIME:
+                reply = factory(provider, api_key).complete(prompt)
+            lines = [line for line in str(reply).strip().splitlines() if not line.startswith("```")]
+            return "\n".join(lines).strip()
+
+        try:
+            reply = await run_in_threadpool(ask)
+        except Exception as exc:
+            return choice_page(
+                request, token, selected=provider.id,
+                problems=[f"The page text could not be read: {why(exc)}. You can still use Show me the page text."],
+            )
+        if not reply or reply.strip().strip(".").upper() == _NO_RECIPE:
+            return choice_page(
+                request, token, selected=provider.id,
+                problems=["The reader found no recipe in that page's text. You can look for yourself with Show me "
+                          "the page text."],
+            )
+        with open_store(db_path) as store:
+            taken = {row.recipe_id for row in store.list_recipes()}
+        markdown, detail = await run_in_threadpool(_converted, reply, taken)
+        if not markdown:
+            reason = f" ({detail})" if detail else ""
+            return choice_page(
+                request, token, selected=provider.id, show_text=True, page_text=reply,
+                problems=[f"The reader's answer could not be turned into a recipe{reason}. Its text is below."],
+            )
+        with open_store(db_path) as store:
+            store.set_setting(_LAST_READER_KEY, provider.id)
+        markdown = _as_web_page(markdown, found["url"])
+        pages.pop(token, None)
+        return templates.TemplateResponse(
+            request, "webimport.html",
+            _context(
+                request, markdown=markdown, title=_extract_title(markdown, found["title"]), url=found["url"],
+                duplicate_id=_existing_id(markdown), show_review=True,
+            ),
+        )

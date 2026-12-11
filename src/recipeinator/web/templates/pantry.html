@@ -3,6 +3,10 @@
 {% block content %}
 <h1>Pantry</h1>
 
+{% if pantry_notice %}
+<p class="pantry-notice" role="status">{{ pantry_notice }}</p>
+{% endif %}
+
 {% if not searched %}
 <p>Type what you have in your kitchen and we will sort your saved recipes by how little shopping they need. {% if staples_list %}{{ staples_list | join(", ") }} are assumed to be on hand, so those staples will not hold a recipe back.{% else %}No staples are assumed to be on hand, so no staple ingredients will be excluded.{% endif %}</p>
 {% endif %}
@@ -20,6 +24,143 @@
 <form method="get" action="/pantry">
   <button type="submit">Clear search</button>
 </form>
+
+<section class="pantry-barcode" id="pantry-barcode">
+  <h2>Scan a barcode</h2>
+  <p class="hint">Device: <strong id="pantry-device-name">{{ device_label or "unnamed device" }}</strong> ({{ device_summary }}) · <a href="/settings#this-device-settings">Name this device</a></p>
+  {% if barcode_error %}<p class="form-error" role="alert">{{ barcode_error }}</p>{% endif %}
+
+  <div class="pantry-barcode-controls">
+    <button type="button" id="scan-barcode-btn" class="btn-secondary">Scan a barcode</button>
+    <p id="barcode-camera-status" class="hint" role="status" hidden></p>
+    <div id="barcode-camera-wrap" class="pantry-camera-wrap" hidden>
+      <video id="barcode-video" playsinline muted></video>
+      <button type="button" id="stop-barcode-btn" class="btn-secondary">Stop camera</button>
+    </div>
+  </div>
+
+  <form method="post" action="/pantry/barcode/lookup" id="barcode-lookup-form" class="pantry-barcode-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="device_label" value="{{ device_label }}">
+    <label for="barcode-input">Barcode number (type, paste, or use a USB scanner)</label>
+    <div class="pantry-barcode-row">
+      <input type="text" id="barcode-input" name="barcode" value="{{ barcode_input }}" inputmode="numeric" autocomplete="off" placeholder="e.g. 0012345678905" required>
+      <button type="submit">Look up</button>
+    </div>
+  </form>
+
+  {% if scanned %}
+  <div class="pantry-scanned-card" id="pantry-scanned-card">
+    <p class="pantry-scanned-meta">
+      Barcode <code>{{ scanned.barcode }}</code>
+      {% if scanned.found %}{% if scanned.from_cache %} (cached){% else %} (Open Food Facts){% endif %}{% else %} — not found in Open Food Facts; type the name below and it will be remembered next time.{% endif %}
+    </p>
+    <form method="post" action="/pantry/barcode/action" class="fields">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="barcode" value="{{ scanned.barcode }}">
+      <input type="hidden" name="device_label" value="{{ device_label }}">
+      <label for="scanned-item-name">Item</label>
+      <input type="text" id="scanned-item-name" name="item" value="{{ scanned.name }}" maxlength="80" placeholder="Enter item name" required>
+      <div class="pantry-action-buttons">
+        <button type="submit" name="action" value="used" class="pantry-btn-big pantry-btn-use">Use</button>
+        <button type="submit" name="action" value="tossed" class="pantry-btn-big pantry-btn-toss">Toss</button>
+        {% if not scanned.in_pantry %}
+        <button type="submit" name="action" value="added" class="pantry-btn-big pantry-btn-add">Add to pantry</button>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+  {% endif %}
+</section>
+
+<section class="pantry-photo" id="pantry-photo">
+  <h2>From a photo</h2>
+
+  {% if photo_problems %}
+  <div class="errors" role="alert"><ul>{% for p in photo_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+  {% endif %}
+
+  {% if photo_preview %}
+  <div class="pantry-preview" id="pantry-preview">
+    <h3>Review items before adding</h3>
+    <p>Nothing is saved until you press Add selected. Items marked Unsure start unticked.</p>
+    <div class="pantry-preview-controls">
+      <button type="button" id="pantry-select-all" class="btn-secondary">Select all</button>
+      <button type="button" id="pantry-clear-all" class="btn-secondary">Clear all</button>
+    </div>
+    <form method="post" action="/pantry/photo/apply" id="pantry-preview-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="device_label" value="{{ device_label }}">
+      <input type="hidden" name="count" value="{{ photo_preview|length }}">
+      <ul class="pantry-preview-list">
+        {% for entry in photo_preview %}
+        <li class="pantry-preview-item{% if entry.unsure %} is-unsure{% endif %}">
+          <label>
+            <input type="checkbox" name="keep-{{ loop.index0 }}" value="1"{% if entry.checked %} checked{% endif %}>
+            <span>{{ entry.item }}</span>
+            {% if entry.day %}<span class="pantry-badge">Use by {{ entry.day }}</span>{% endif %}
+            {% if entry.unsure %}<span class="pantry-badge pantry-badge-unsure">Unsure</span>{% endif %}
+          </label>
+          <input type="hidden" name="item-{{ loop.index0 }}" value="{{ entry.item }}">
+          <input type="hidden" name="day-{{ loop.index0 }}" value="{{ entry.day }}">
+        </li>
+        {% endfor %}
+      </ul>
+      <button type="submit">Add selected</button>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="pantry-photo-direct">
+    <h3>Take a photo</h3>
+    <p>Take or choose one or more photos of your fridge, pantry shelf, or receipt. Sent only to your local reader computer unless you approve an online host.</p>
+    <form method="post" action="/pantry/photo" enctype="multipart/form-data" class="fields" data-busy="Reading your pantry photo…">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if photo_warning %}
+      <div class="warning-box">
+        <p>{{ photo_warning }}</p>
+        <input type="hidden" name="confirm_cloud" value="1">
+        <label><input type="checkbox" name="remember" value="1"> Don't ask again for {{ photo_warning_host }}</label>
+      </div>
+      {% endif %}
+      {% if photo_upload_token %}
+      <input type="hidden" name="upload_token" value="{{ photo_upload_token }}">
+      <p>Photos ready ({{ photo_kept_names|length }}): {{ photo_kept_names|join(", ") }}</p>
+      {% else %}
+      <label for="pantry-photo-file">Take a photo</label>
+      <input id="pantry-photo-file" type="file" name="photo" accept="image/*" capture="environment" multiple required>
+      {% endif %}
+      {% if reader_options %}
+      <label for="pantry-reader">Read photo with</label>
+      <select id="pantry-reader" name="reader">
+        {% for o in reader_options %}
+        <option value="{{ o.id }}"{% if o.id == selected_reader %} selected{% endif %}>{{ o.label }}{% if not o.awake %} (asleep){% endif %}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+      <button type="submit">Read photo</button>
+    </form>
+  </div>
+
+  <details class="pantry-photo-fallback"{% if paste_error or paste_text %} open{% endif %}>
+    <summary>Or use any outside AI (copy prompt and paste reply)</summary>
+    <div class="pantry-fallback-step">
+      <p><strong>Step 1:</strong> Copy this prompt and send it with your photo to any AI with vision.</p>
+      <textarea id="pantry-prompt-text" rows="7" readonly aria-label="Pantry photo prompt">{{ pantry_prompt }}</textarea>
+      <button type="button" id="copy-pantry-prompt-btn" class="btn-secondary">Copy prompt</button>
+    </div>
+    <div class="pantry-fallback-step">
+      <p><strong>Step 2:</strong> Paste the JSON reply here to preview before saving.</p>
+      {% if paste_error %}<p class="form-error" role="alert">{{ paste_error }}</p>{% endif %}
+      <form method="post" action="/pantry/photo/paste" class="fields">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="pantry-paste-reply">AI JSON reply</label>
+        <textarea id="pantry-paste-reply" name="reply" rows="6" placeholder='{"format": "recipeinator-pantry-1", "have": ["milk", "eggs"], "use_soon": [], "unsure": []}'>{{ paste_text }}</textarea>
+        <button type="submit">Preview items</button>
+      </form>
+    </div>
+  </details>
+</section>
 
 <section class="pantry-use-by">
   <h2>Use these first</h2>
@@ -87,6 +228,40 @@
 {% endif %}
 {% endif %}
 
+<section class="pantry-activity" id="pantry-activity">
+  <h2>Activity</h2>
+  <div class="pantry-activity-bar">
+    <span class="pantry-waste-count">Wasted this month: <strong>{{ wasted_this_month }}</strong></span>
+    <span class="pantry-activity-filters">
+      <a href="/pantry#pantry-activity"{% if not activity_action %} class="is-active"{% endif %}>All</a>
+      <a href="/pantry?activity_action=added#pantry-activity"{% if activity_action == 'added' %} class="is-active"{% endif %}>Added</a>
+      <a href="/pantry?activity_action=used#pantry-activity"{% if activity_action == 'used' %} class="is-active"{% endif %}>Used</a>
+      <a href="/pantry?activity_action=tossed#pantry-activity"{% if activity_action == 'tossed' %} class="is-active"{% endif %}>Tossed</a>
+    </span>
+    <a class="pantry-csv-link" href="/pantry/activity.csv{% if activity_action %}?action={{ activity_action }}{% endif %}">Export CSV</a>
+  </div>
+  {% if activity_events %}
+  <table class="pantry-activity-table">
+    <thead>
+      <tr><th scope="col">Date</th><th scope="col">Item</th><th scope="col">Action</th><th scope="col">Device</th></tr>
+    </thead>
+    <tbody>
+      {% for ev in activity_events %}
+      <tr>
+        <td>{{ ev.local_date }}</td>
+        <td>{{ ev.item }}</td>
+        <td>{{ ev.action }}</td>
+        <td>{{ ev.device_label or ev.device_summary }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">No pantry activity yet.</p>
+  {% endif %}
+</section>
+
 <p><a href="/tossed">Tossed log</a></p>
 <p><a href="/">Back to recipes</a></p>
+<script src="/static/pantry-scan.js?v={{ static_version | default('1') }}" defer></script>
 {% endblock %}

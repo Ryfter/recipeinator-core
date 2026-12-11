@@ -284,3 +284,17 @@ def test_scale_recipe_deep_copy_and_instructions_untouched() -> None:
     rendered = render_markdown(res.recipe)
     assert "# Herb Oat Bread" in rendered
     assert "| ⅔ | cups | flour | sifted |" in rendered
+
+
+def test_paren_suffix_regex_linear_time() -> None:
+    import time
+    from recipeinator.scale import _PAREN_SUFFIX_RE
+
+    adversarial = "a" + " " * 20_000 + "(b)!"
+    start = time.monotonic()
+    assert _PAREN_SUFFIX_RE.match(adversarial) is None
+    assert time.monotonic() - start < 0.5
+    m = _PAREN_SUFFIX_RE.match("1 cup (240 ml)")
+    assert m is not None and m.groups() == ("1 cup", "(240 ml)")
+    m2 = _PAREN_SUFFIX_RE.match("(240 ml)")
+    assert m2 is not None and m2.groups() == ("", "(240 ml)")

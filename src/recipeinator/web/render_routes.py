@@ -103,8 +103,19 @@ def register_render_routes(
             else:
                 html = str(body)
 
-        size = (request.query_params.get("size") or "full").strip() or "full"
-        style = (request.query_params.get("style") or "plain").strip() or "plain"
+        res_headers = getattr(result, "headers", None) or {}
+        raw_size = (request.query_params.get("size") or "").strip()
+        size = (
+            raw_size
+            or (res_headers.get("x-print-size") or "").strip()
+            or "full"
+        )
+        raw_style = (request.query_params.get("style") or "").strip()
+        style = (
+            (res_headers.get("x-print-style") or "").strip()
+            or raw_style
+            or "plain"
+        )
         scaled = bool(
             (request.query_params.get("scale") or "").strip()
             or (request.query_params.get("servings") or "").strip()

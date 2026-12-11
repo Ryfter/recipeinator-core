@@ -45,6 +45,8 @@ from fastapi.templating import Jinja2Templates
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from recipeinator.notes import add_note as add_cook_note
+from recipeinator import methods as cooking_methods
+from recipeinator import page_fields
 from recipeinator.media import (
     MAX_IMAGE_BYTES,
     MAX_PICTURES,
@@ -57,10 +59,18 @@ from recipeinator.media import (
 )
 from recipeinator.ai_structure import faithfulness_flags
 from recipeinator.conversion import conversion_note
+from recipeinator.cookbooks import list_cookbooks
 from recipeinator.format import parse_markdown, render_markdown
+from recipeinator.instructions import (
+    build_instruction_blocks,
+    has_method_groups,
+    split_recipe_steps,
+)
 from recipeinator.model import (
+    CAPTURE_TYPES,
     FLAG_VALUES,
     INFO_FIELDS,
+    INFO_LABELS,
     MADE_PERIODS,
     RATING_VALUES,
     REVIEW_MAX_CHARS,
@@ -71,6 +81,7 @@ from recipeinator.model import (
     STATUS_VALUES,
     Recipe,
     parse_made,
+    normalize_source_type,
     period_start,
     recipe_pictures,
     slug_id,
@@ -109,11 +120,13 @@ from recipeinator.share import (
 )
 from recipeinator import share_size
 from recipeinator.share_size import SHARE_ZIP_LIMIT_BYTES
+from recipeinator import print_styles
 from recipeinator import render as render_mod
 from recipeinator import sheet as sheet_mod
 from recipeinator import sous_vide
 from recipeinator.title_display import display_title
 from recipeinator.units import convert_ingredient
+from recipeinator.web import icons as web_icons
 from recipeinator.web import listcache
 from recipeinator.web.render_routes import register_render_routes
 from recipeinator.web.shopping_routes import register_shopping_routes
@@ -251,6 +264,7 @@ _DETAILS_FORM_FIELDS: tuple[tuple[str, str], ...] = (
     ("category", "Category"),
     ("tags", "Tags"),
     ("cookbooks", "Cookbooks"),
+    ("capture_type", "Capture type"),
     ("source_type", "Source type"),
     ("source", "Source"),
     ("source_relation", "Source relation"),
@@ -266,12 +280,12 @@ _DETAILS_FORM_FIELDS: tuple[tuple[str, str], ...] = (
 _SOURCE_DETAIL_FORM_META: tuple[tuple[str, str, str], ...] = (
     ("family", "Family", "Family"),
     ("friend_of", "Friend of", "Friend"),
-    ("shared_by", "Shared by", "Family,Friend"),
-    ("creator", "Creator", "Video,Website,Recipe book"),
+    ("shared_by", "Shared by", "Family,Friend,Cookbook"),
+    ("creator", "Creator", "Video,Website,Cookbook"),
     ("source", "Source", "Video,Website"),
     ("video_timestamp", "Video timestamp", "Video"),
-    ("book", "Book", "Recipe book"),
-    ("page", "Page", "Recipe book"),
+    ("book", "Book", "Cookbook"),  # stored as Book (a Sheet column), shown as Cookbook
+    ("page", "Page", "Cookbook"),
 )
 
 _MAX_PENDING_IMPORTS = 8
@@ -891,6 +905,32 @@ def _ordered_info_rows(info: dict[str, str]) -> list[tuple[str, str]]:
     return rows
 
 
+def _book_title(book: str) -> str:
+    """The cookbook title in a Book value, without its '(ISBN ...)'."""
+    return re.sub(r"\s*\(ISBN [0-9X]+\)\s*$", "", book).strip()
+
+
+def _display_info_rows(info: dict[str, str]) -> list[tuple[str, str]]:
+    """Recipe Info rows as shown: one 'Cookbook' row (stored as Book), no Made row.
+
+    A cookbook recipe with no known book shows 'Unknown'. The Cookbooks list (the
+    owner's own collections) is hidden when it only repeats that same book.
+    """
+    rows = [(k, v) for k, v in _ordered_info_rows(info) if k != "Made"]
+    book = info.get("Book", "").strip()
+    is_cookbook = normalize_source_type(info.get("Source type", "")) == "Cookbook"
+    if is_cookbook and not book:
+        after_book = set(INFO_FIELDS[INFO_FIELDS.index("Book") + 1 :])
+        at = next((i for i, (k, _) in enumerate(rows) if k in after_book or k not in INFO_FIELDS), len(rows))
+        rows.insert(at, ("Book", "Unknown"))
+    if book:
+        title = _book_title(book).casefold()
+        listed = [c.strip().casefold() for c in info.get("Cookbooks", "").split(",") if c.strip()]
+        if listed and all(c == title for c in listed):
+            rows = [(k, v) for k, v in rows if k != "Cookbooks"]
+    return [(INFO_LABELS.get(k, k), v) for k, v in rows]
+
+
 def _format_display_date(day: date) -> str:
     return f"{day.strftime('%b')} {day.day}, {day.year}"
 
@@ -1006,6 +1046,31 @@ def _lead_pictures(db_path: Path | str) -> dict[str, str]:
     return listcache.cached(db_path, "lead_pictures", compute)
 
 
+def _stable_csrf_token(db_path: Path | str) -> str:
+    """One form token that survives restarts, so a page left open during an update still submits.
+
+    Kept in a small file beside the database (owner-only), never inside it, so backups do not carry it.
+    Falls back to a fresh token for an in-memory database or a folder that cannot be written.
+    """
+    if str(db_path) == ":memory:":
+        return secrets.token_urlsafe(32)
+    path = Path(f"{db_path}.csrf")
+    try:
+        saved = path.read_text(encoding="utf-8").strip()
+        if len(saved) >= 32 and re.fullmatch(r"[A-Za-z0-9_-]+", saved):
+            return saved
+    except OSError:
+        pass
+    token = secrets.token_urlsafe(32)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(token + "\n")
+    except OSError:
+        pass
+    return token
+
+
 def create_app(
     db_path: Path | str,
     *,
@@ -1034,7 +1099,7 @@ def create_app(
         Path(media_dir) if media_dir is not None else default_media_dir(resolved_db)
     )
 
-    csrf_token = secrets.token_urlsafe(32)
+    csrf_token = _stable_csrf_token(resolved_db)
     normalized_hosts = (
         {_normalize_host_entry(h) for h in allowed_hosts if _normalize_host_entry(h)}
         if allowed_hosts is not None
@@ -1073,8 +1138,13 @@ def create_app(
 
     templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
     templates.env.globals["home_zip_set"] = bool(normalized_home_zip)
+    # A stamp on stylesheet and script links, so a browser fetches the new file after an update.
+    static_dir = Path(__file__).parent / "static"
+    stamps = [int(f.stat().st_mtime) for f in static_dir.glob("*") if f.is_file()]
+    templates.env.globals["static_version"] = str(max(stamps, default=0))
     templates.env.globals["elevation_credit"] = ELEVATION_CREDIT
     templates.env.globals["display_title"] = display_title
+    web_icons.install(templates.env)
     app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
     def _table_context(
@@ -1083,6 +1153,7 @@ def create_app(
         direction: str,
         *,
         open_overlay: str | None = None,
+        show_all_methods: bool = False,
     ) -> dict[str, Any]:
         with open_store(resolved_db) as st:
             rows = st.list_recipes(
@@ -1138,6 +1209,33 @@ def create_app(
                     seen_cf.add(val.casefold())
                     bulk_suggestions.append(val)
 
+        used_tag_fold = {t.casefold() for t in facets["tag"]}
+        used_methods = [
+            m for m in web_icons.METHOD_ICON_NAMES if m.casefold() in used_tag_fold
+        ]
+        active_tag_cf = filters.get("tag", "").strip().casefold()
+        has_hidden_methods = len(used_methods) < len(web_icons.METHOD_ICON_NAMES)
+        if show_all_methods:
+            visible_methods = list(web_icons.METHOD_ICON_NAMES)
+        else:
+            visible_methods = list(used_methods)
+            # If the user filtered by a method that currently has 0 recipes, still display it as active.
+            for m in web_icons.METHOD_ICON_NAMES:
+                if m.casefold() == active_tag_cf and m not in visible_methods:
+                    visible_methods.append(m)
+        legend_methods = [
+            {
+                "name": m,
+                "href": _build_query_url({"tag": m}),
+                "active": bool(active_tag_cf and m.casefold() == active_tag_cf),
+            }
+            for m in visible_methods
+        ]
+        toggle_params = dict(current_params)
+        if not show_all_methods:
+            toggle_params["legend"] = "all"
+        legend_toggle_url = _build_query_url(toggle_params)
+
         return {
             "rows": rows,
             "facets": facets,
@@ -1152,6 +1250,10 @@ def create_app(
             "current_table_url": current_table_url,
             "bulk_suggestions": bulk_suggestions,
             "has_same_name_groups": has_same_name,
+            "legend_methods": legend_methods,
+            "legend_has_hidden": has_hidden_methods,
+            "legend_show_all": show_all_methods,
+            "legend_toggle_url": legend_toggle_url,
             "csrf_token": app.state.csrf_token,
         }
 
@@ -1166,7 +1268,17 @@ def create_app(
     def index(request: Request) -> HTMLResponse:
         filters, sort, direction = _extract_table_params(request.query_params)
         open_overlay = _parse_index_panel(request.query_params.get("panel", ""))
-        ctx = _table_context(filters, sort, direction, open_overlay=open_overlay)
+        show_all_methods = request.query_params.get("legend", "").strip().lower() == "all"
+        ctx = _table_context(
+            filters,
+            sort,
+            direction,
+            open_overlay=open_overlay,
+            show_all_methods=show_all_methods,
+        )
+        with open_store(resolved_db) as st:
+            ctx["default_print_style"] = print_styles.load_default_style(st)
+        ctx["print_style_options"] = print_styles.PRINT_STYLES
         is_htmx = request.headers.get("hx-request", "").lower() == "true"
         template_name = "_table.html" if is_htmx else "index.html"
         return templates.TemplateResponse(request, template_name, ctx)
@@ -1274,6 +1386,9 @@ def create_app(
             variants = st.variants_of(recipe_id)
             variant_of_id = recipe.info.get("Variant of", "").strip() or None
             original_recipe = st.get(variant_of_id) if variant_of_id else None
+            chosen_fields = page_fields.load_page_fields(st)
+            default_print_style = print_styles.load_default_style(st)
+            default_print_paper = print_styles.load_default_paper(st)
 
         cookie_units_pref = _parse_units_pref(units_cookie_pref)
         explicit_units_param = _valid_units_param(units_param)
@@ -1325,7 +1440,6 @@ def create_app(
             else []
         )
         needs_review = bool(recipe.info.get("Import review", "").strip())
-        conversion_text = recipe.info.get("Conversion", "").strip()
         original_servings = recipe.info.get("Servings", "").strip()
         scaled_servings = display_recipe.info.get("Servings", "").strip()
 
@@ -1362,6 +1476,65 @@ def create_app(
         has_source_section = bool(source_text or has_source_note)
         has_notes = bool(display_recipe.notes and display_recipe.notes.strip())
         has_story = bool(display_recipe.story and display_recipe.story.strip())
+
+        # The owner's 'On the recipe page' choice (Settings). Unchosen Notes and Story move
+        # into the Recipe info panel; cook's notes always stay on the page.
+        shown_fields = set(chosen_fields)
+        own_notes, cook_notes = page_fields.split_notes(display_recipe.notes)
+        notes_on_page = bool(own_notes) and "Notes" in shown_fields
+        story_on_page = has_story and "Story" in shown_fields
+        source_in_facts = bool(source_text) and "Source" in shown_fields
+        display_rows = dict(_display_info_rows(display_recipe.info))
+        page_facts: list[dict[str, str]] = []
+        method_chips = [
+            {"label": tag, "href": "/?" + urlencode({"tag": tag})}
+            for tag in cooking_methods.methods_in_tags(recipe.info.get("Tags"))
+        ]
+        # Large method icons beside the title (at most three), shown with the Cooking method choice.
+        title_methods: list[dict[str, str]] = []
+        if "Cooking method" in shown_fields:
+            for chip in method_chips:
+                name = cooking_methods.canonical(chip["label"]) or chip["label"]
+                if all(m["name"] != name for m in title_methods):
+                    title_methods.append({"name": name, "href": chip["href"]})
+            title_methods = title_methods[: cooking_methods.MAX_METHODS]
+        for field_name in chosen_fields:
+            if field_name == "Cooking method":
+                chips = method_chips
+                if chips:
+                    page_facts.append(
+                        {"label": field_name, "value": "", "href": "", "chips": chips}
+                    )
+            elif field_name == "Source icon":
+                source_type = normalize_source_type(recipe.info.get("Source type", ""))
+                if source_type:
+                    page_facts.append(
+                        {"label": "Source type", "value": source_type, "href": "", "icon": source_type}
+                    )
+            elif field_name == "Source":
+                if source_in_facts:
+                    page_facts.append(
+                        {"label": source_label, "value": source_text, "href": source_href or ""}
+                    )
+            elif field_name == "Cost per serving":
+                from recipeinator.purchases import estimate_recipe_cost
+                with open_store(resolved_db) as cost_st:
+                    cost_est = estimate_recipe_cost(cost_st._conn, display_recipe)
+                if cost_est is not None:
+                    page_facts.append(
+                        {
+                            "label": "Cost per serving",
+                            "value": cost_est.display,
+                            "meta": cost_est.basis,
+                            "tooltip": cost_est.tooltip,
+                            "href": "",
+                            "is_cost": True,
+                        }
+                    )
+            elif field_name in page_fields.plain_fact_fields((field_name,)):
+                value = (display_rows.get(field_name) or "").strip()
+                if value:
+                    page_facts.append({"label": field_name, "value": value, "href": ""})
 
         current_flag = recipe.info.get("Flag", "").strip()
         raw_rating = recipe.info.get("Rating", "").strip()
@@ -1435,18 +1608,23 @@ def create_app(
             "source_types": SOURCE_TYPES,
             "source_relations": SOURCE_RELATIONS,
             "source_detail_meta": _SOURCE_DETAIL_FORM_META,
-            "info_rows": [
-                (k, v)
-                for k, v in _ordered_info_rows(display_recipe.info)
-                if k != "Made"
-            ],
+            "info_rows": _display_info_rows(display_recipe.info),
+            "capture_types": CAPTURE_TYPES,
             "ing_cols": ing_cols,
             "ingredient_sections": _group_sections(
                 ingredient_views, display_recipe.ingredient_groups
             ),
-            "instruction_sections": _group_sections(
-                display_recipe.instructions, display_recipe.instruction_groups
+            "instruction_sections": (
+                _instr_sections := _group_sections(
+                    display_recipe.instructions, display_recipe.instruction_groups
+                )
             ),
+            "instruction_blocks": build_instruction_blocks(_instr_sections),
+            "has_method_instruction_groups": has_method_groups(
+                recipe.instruction_groups
+            ),
+            "can_split_steps": bool(recipe.instructions)
+            and not has_method_groups(recipe.instruction_groups),
             "needs_review": needs_review,
             "is_scaled": is_scaled,
             "factor_display": factor_display,
@@ -1459,6 +1637,13 @@ def create_app(
             "servings_input": servings_raw.strip(),
             "print_links": _build_print_links(recipe_id, print_scale_params),
             "download_links": _build_download_links(recipe_id, print_scale_params),
+            "print_style_options": print_styles.PRINT_STYLES,
+            "print_size_options": print_styles.PRINT_SIZE_OPTIONS,
+            "default_print_style": default_print_style,
+            "default_print_size": print_styles.default_size_for_style(
+                print_styles.resolve_style(default_print_style),
+                default_print_paper,
+            ),
             "variants": variants,
             "variant_of_id": variant_of_id,
             "variant_label_text": recipe.info.get("Variant", "").strip(),
@@ -1467,11 +1652,22 @@ def create_app(
             "source_text": source_text,
             "source_href": source_href,
             "source_label": source_label,
-            "conversion_text": conversion_text,
             "has_source_note": has_source_note,
-            "has_source_section": has_source_section,
+            # A source shown in the facts block is not repeated in the Source section.
+            "has_source_section": has_source_note or (has_source_section and not source_in_facts),
+            "show_source_line": bool(source_text) and not source_in_facts,
             "has_notes": has_notes,
             "has_story": has_story,
+            "page_fields": chosen_fields,
+            "page_facts": page_facts,
+            "title_methods": title_methods,
+            "show_rating_mark": "Rating" in shown_fields,
+            "own_notes": own_notes,
+            "cook_notes": cook_notes,
+            "notes_on_page": notes_on_page,
+            "story_on_page": story_on_page,
+            "moved_notes": own_notes if not notes_on_page else "",
+            "moved_story": (display_recipe.story or "").strip() if has_story and not story_on_page else "",
             "story_closed": story_closed,
             "current_flag": current_flag,
             "current_rating": current_rating,
@@ -1487,6 +1683,10 @@ def create_app(
                 _format_display_date(made_last) if made_last is not None else ""
             ),
             "made_entries": made_entries,
+            "cooking_methods": cooking_methods.METHODS,
+            "methods_ticked": {
+                m.casefold() for m in cooking_methods.methods_in_tags(recipe.info.get("Tags"))
+            },
             "sous_vide_check": None,
             "proteins": sous_vide.PROTEINS,
             "today_iso": today_fn().isoformat(),
@@ -1619,29 +1819,34 @@ def create_app(
 
     @app.get("/recipes/{recipe_id}/print", response_model=None)
     def print_recipe(request: Request, recipe_id: str) -> Any:
-        size = request.query_params.get("size", "full").strip() or "full"
-        style = request.query_params.get("style", "plain").strip() or "plain"
+        raw_size = request.query_params.get("size", "").strip()
+        raw_style = request.query_params.get("style", "").strip()
         render_mode = request.query_params.get("render", "").strip()
         if render_mode not in ("", "pdf", "png"):
             return PlainTextResponse(
                 f"Invalid render mode {render_mode!r}; expected 'pdf' or 'png'.",
                 status_code=400,
             )
-        if size not in _VALID_PRINT_SIZES:
+        if raw_size and raw_size not in print_styles.VALID_PRINT_SIZES:
             return PlainTextResponse(
-                f"Invalid print size {size!r}; expected one of: card, half, full.",
-                status_code=400,
-            )
-        if style not in _VALID_PRINT_STYLES:
-            return PlainTextResponse(
-                f"Invalid print style {style!r}; expected one of: plain, cute.",
+                f"Invalid print size {raw_size!r}; expected one of: card, card58, half, full, a4.",
                 status_code=400,
             )
 
         with open_store(resolved_db) as st:
             recipe = st.get(recipe_id)
+            default_style = print_styles.load_default_style(st)
+            default_paper = print_styles.load_default_paper(st)
         if recipe is None:
             raise HTTPException(status_code=404, detail="Recipe not found")
+
+        style_meta = print_styles.resolve_style(raw_style, default=default_style)
+        style = style_meta.name
+        size = (
+            raw_size
+            if raw_size
+            else print_styles.default_size_for_style(style_meta, default_paper)
+        )
 
         units_cookie_pref = _units_pref_from_request(request)
         units_explicit = (
@@ -1741,21 +1946,23 @@ def create_app(
                 ),
                 "active": s_key == size,
             }
-            for s_key, s_label in _PRINT_SIZES
+            for s_key, s_label in print_styles.PRINT_SIZE_OPTIONS
         ]
         style_links = [
             {
-                "label": st_label,
+                "name": st_opt.name,
+                "label": st_opt.label,
+                "description": st_opt.description,
                 "href": _print_url(
                     recipe_id,
                     size,
-                    st_key,
+                    st_opt.name,
                     print_scale_params,
                     picture=show_picture,
                 ),
-                "active": st_key == style,
+                "active": st_opt.name == style,
             }
-            for st_key, st_label in _PRINT_STYLES
+            for st_opt in print_styles.PRINT_STYLES
         ]
         back_params = {
             key: val for key, val in print_scale_params.items() if key != "units"
@@ -1784,11 +1991,37 @@ def create_app(
             picture=show_picture,
         )
 
+        ingredient_sections = _group_sections(
+            ingredient_views, display_recipe.ingredient_groups
+        )
+        instruction_sections = _group_sections(
+            display_recipe.instructions, display_recipe.instruction_groups
+        )
+        bom_sections = print_styles.build_bom_sections(ingredient_sections)
+        procedure_sections = print_styles.build_procedure_sections(
+            instruction_sections
+        )
+        critical_parameters = print_styles.extract_critical_parameters(
+            procedure_sections
+        )
+        engineer_revision = (
+            display_recipe.info.get("Version", "").strip()
+            or display_recipe.info.get("Captured", "").strip()
+            or "REV A"
+        )
+
         ctx = {
             "recipe": display_recipe,
             "recipe_display_title": print_display_title,
             "size": size,
             "style": style,
+            "style_meta": style_meta,
+            "embedded": False,
+            "print_styles_css": print_styles.load_print_styles_css(),
+            "bom_sections": bom_sections,
+            "procedure_sections": procedure_sections,
+            "critical_parameters": critical_parameters,
+            "engineer_revision": engineer_revision,
             "units": units_system,
             "units_converted": bool(units_system),
             "units_pref": units_effective_pref,
@@ -1807,12 +2040,8 @@ def create_app(
             "show_picture": show_picture,
             "print_picture_url": print_picture_url,
             "picture_toggle_link": picture_toggle_link,
-            "ingredient_sections": _group_sections(
-                ingredient_views, display_recipe.ingredient_groups
-            ),
-            "instruction_sections": _group_sections(
-                display_recipe.instructions, display_recipe.instruction_groups
-            ),
+            "ingredient_sections": ingredient_sections,
+            "instruction_sections": instruction_sections,
             "size_links": size_links,
             "style_links": style_links,
             "back_href": back_href,
@@ -1820,7 +2049,10 @@ def create_app(
             "download_pdf_href": download_pdf_href,
             "download_png_href": download_png_href,
         }
-        return templates.TemplateResponse(request, "print.html", ctx)
+        response = templates.TemplateResponse(request, style_meta.template, ctx)
+        response.headers["X-Print-Style"] = style
+        response.headers["X-Print-Size"] = size
+        return response
 
     register_render_routes(
         app,
@@ -1855,7 +2087,9 @@ def create_app(
     register_private_routes(app, db_path=resolved_db)
     from recipeinator.web.history_routes import register_history_routes
     register_history_routes(app, templates, db_path=resolved_db)
-    register_webimport_routes(app, templates, db_path=resolved_db)
+    register_webimport_routes(
+        app, templates, db_path=resolved_db, providers=providers, supplier_factory=ai_supplier_factory
+    )
     register_api_routes(app, db_path=resolved_db)
     register_activity_routes(app, templates, db_path=resolved_db)
     register_assistant_routes(app, templates, db_path=resolved_db, providers=providers, supplier_factory=ai_supplier_factory)
@@ -1868,12 +2102,25 @@ def create_app(
     register_auth_routes(app, templates, db_path=resolved_db)
     register_purchases_routes(app, templates, db_path=resolved_db)
     register_trip_routes(app, templates, db_path=resolved_db)
-    register_export_routes(app, db_path=resolved_db)
+    register_export_routes(
+        app,
+        db_path=resolved_db,
+        templates=templates,
+        render_browser=render_browser,
+        render_runner=render_runner,
+        render_timeout=render_timeout,
+    )
     register_tossed_routes(app, templates, db_path=resolved_db)
     register_capture_routes(app, templates, db_path=resolved_db, providers=providers, supplier_factory=ai_supplier_factory)
     register_mealplan_routes(app, templates, db_path=resolved_db)
     register_aiplan_routes(app, templates, db_path=resolved_db, providers=providers, supplier_factory=ai_supplier_factory)
-    register_pantry_routes(app, templates=templates, db_path=resolved_db)
+    register_pantry_routes(
+        app,
+        templates=templates,
+        db_path=resolved_db,
+        providers=providers,
+        supplier_factory=ai_supplier_factory,
+    )
 
     @app.get("/pictures/{recipe_id}/{filename}")
     def get_picture(recipe_id: str, filename: str) -> Response:
@@ -2535,6 +2782,19 @@ def create_app(
                 if isinstance(raw_val, str):
                     changes[info_key] = raw_val
 
+        if "methods_form" in form:
+            # The Cooking method boxes edit only the method tags; other tags stay as written.
+            with open_store(resolved_db) as st:
+                current = st.get(recipe_id)
+            if current is None:
+                raise HTTPException(status_code=404, detail="Recipe not found")
+            stored_tags = current.info.get("Tags", "")
+            submitted_tags = changes.get("Tags", stored_tags)
+            ticked = [v for v in form.getlist("methods") if isinstance(v, str)]
+            changes["Tags"] = cooking_methods.edit_method_tags(
+                submitted_tags, stored_tags, ticked
+            )
+
         if "private_form" in form or "private" in form:
             raw_private = form.get("private", "")
             if isinstance(raw_private, str) and raw_private.strip().casefold() in (
@@ -2549,7 +2809,8 @@ def create_app(
                 changes["Private"] = ""
 
         if "Source type" in changes:
-            st_val = changes["Source type"].strip()
+            st_val = normalize_source_type(changes["Source type"])
+            changes["Source type"] = st_val
             if st_val and st_val in SOURCE_FOLLOW_UP:
                 allowed_follow_ups = set(SOURCE_FOLLOW_UP[st_val])
                 for detail_field in SOURCE_DETAIL_FIELDS:
@@ -2574,6 +2835,36 @@ def create_app(
         return RedirectResponse(
             url=_recipe_menu_url(recipe_id, "details"), status_code=303
         )
+
+    @app.post("/recipes/{recipe_id}/split-steps", response_model=None)
+    async def split_steps_action(request: Request, recipe_id: str) -> Any:
+        with open_store(resolved_db) as st:
+            current = st.get(recipe_id)
+            if current is None:
+                raise HTTPException(status_code=404, detail="Recipe not found")
+            updated = split_recipe_steps(current)
+            if (
+                updated.instructions != current.instructions
+                or updated.instruction_groups != current.instruction_groups
+            ):
+                try:
+                    rendered = render_markdown(updated)
+                except ValueError as exc:
+                    return _recipe_error_response(
+                        request,
+                        recipe_id,
+                        open_panel="details",
+                        form_error=str(exc),
+                    )
+                problems = st.save_markdown(recipe_id, rendered)
+                if problems:
+                    return _recipe_error_response(
+                        request,
+                        recipe_id,
+                        open_panel="details",
+                        form_error=problems[0].message,
+                    )
+        return RedirectResponse(url=f"/recipes/{recipe_id}", status_code=303)
 
     @app.post("/export", response_model=None)
     async def export_recipes(request: Request) -> Any:
@@ -2793,9 +3084,14 @@ def create_app(
                 "problems": problems or [],
                 "faithfulness_reasons": faithfulness_reasons or [],
                 "csrf_token": app.state.csrf_token,
+                "cookbooks": _known_cookbooks(),
             },
             status_code=status_code,
         )
+
+    def _known_cookbooks() -> list[Any]:
+        with open_store(resolved_db) as st:
+            return list_cookbooks(st)
 
     @app.get("/import", response_class=HTMLResponse)
     def import_page(request: Request) -> HTMLResponse:
@@ -2924,6 +3220,7 @@ def create_app(
             )
 
         stamped_info = dict(recipe.info)
+        stamped_info.setdefault("Capture type", "Text")
         stamped_info["Conversion"] = conversion_note(
             "Tidied by an AI", "", date.today().isoformat(), []
         )
@@ -3345,6 +3642,19 @@ def create_app(
         markdown = raw_md if isinstance(raw_md, str) else ""
 
         private_checked = is_private_markdown(markdown)
+        if "methods_form" in form:
+            # The Cooking method boxes edit only the method tags; other tags stay as written.
+            with open_store(resolved_db) as st:
+                current = st.get(recipe_id)
+            if current is None:
+                raise HTTPException(status_code=404, detail="Recipe not found")
+            stored_tags = current.info.get("Tags", "")
+            submitted_tags = changes.get("Tags", stored_tags)
+            ticked = [v for v in form.getlist("methods") if isinstance(v, str)]
+            changes["Tags"] = cooking_methods.edit_method_tags(
+                submitted_tags, stored_tags, ticked
+            )
+
         if "private_form" in form or "private" in form:
             raw_private = form.get("private", "")
             private_checked = isinstance(raw_private, str) and raw_private.strip().casefold() in (

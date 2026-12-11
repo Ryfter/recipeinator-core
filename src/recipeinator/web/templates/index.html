@@ -10,30 +10,46 @@
         hx-push-url="true"
         hx-trigger="submit, change from:find select, input changed delay:250ms from:find input">
     <input type="search" name="q" class="list-search-input" value="{{ filters.q }}" placeholder="Search recipes..." aria-label="Search recipes">
-    <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">Search</button>
+    {% if dir == 'desc' %}
+    <input type="hidden" name="dir" value="desc">
+    {% endif %}
+    <select name="category" class="toolbar-select" aria-label="Category">
+      <option value="">Category</option>
+      {% for opt in facets.category %}
+      <option value="{{ opt }}" {% if filters.category.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
+      {% endfor %}
+    </select>
+    <select name="tag" class="toolbar-select" aria-label="Tag or cooking method">
+      <option value="">Tag / method</option>
+      {% for opt in facets.tag %}
+      <option value="{{ opt }}" {% if filters.tag.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
+      {% endfor %}
+    </select>
+    <select name="sort" class="toolbar-select" aria-label="Sort by">
+      <option value="title" {% if sort == 'title' %}selected{% endif %}>Sort: Title</option>
+      <option value="rating" {% if sort == 'rating' %}selected{% endif %}>Sort: Rating</option>
+      <option value="times_made" {% if sort == 'times_made' %}selected{% endif %}>Sort: Times made</option>
+      <option value="last_made" {% if sort == 'last_made' %}selected{% endif %}>Sort: Last made</option>
+      <option value="category" {% if sort == 'category' %}selected{% endif %}>Sort: Category</option>
+      <option value="status" {% if sort == 'status' %}selected{% endif %}>Sort: Status</option>
+      <option value="shared_by" {% if sort == 'shared_by' %}selected{% endif %}>Sort: Shared by</option>
+      <option value="flag" {% if sort == 'flag' %}selected{% endif %}>Sort: Flag</option>
+    </select>
+    <button type="submit" class="toolbar-submit">Search</button>
 
     <details id="filter-menu" class="toolbar-overlay"{% if open_overlay == 'filter' %} open{% endif %}>
       <summary class="btn btn-secondary toolbar-btn{% if active_filter_count %} is-active{% endif %}">
-        Filter<span id="filter-active-badge" class="filter-badge"{% if not active_filter_count %} hidden{% endif %} aria-label="{{ active_filter_count }} active {% if active_filter_count == 1 %}filter{% else %}filters{% endif %}">{{ active_filter_count }}</span>
+        More filters<span id="filter-active-badge" class="filter-badge"{% if not active_filter_count %} hidden{% endif %} aria-label="{{ active_filter_count }} active {% if active_filter_count == 1 %}filter{% else %}filters{% endif %}">{{ active_filter_count }}</span>
       </summary>
       <div class="recipe-menu-panel filter-overlay-panel">
         <div class="recipe-menu-header">
-          <span class="recipe-menu-title">Filter</span>
+          <span class="recipe-menu-title">More filters</span>
           <button type="submit" form="filter-close-form" class="btn-secondary menu-close-btn" aria-label="Close filter">Close</button>
         </div>
         <div class="filter-fields">
           <label>
             Ingredient
             <input type="text" name="ingredient" value="{{ filters.ingredient }}" placeholder="e.g. garlic">
-          </label>
-          <label>
-            Category
-            <select name="category">
-              <option value="">Any</option>
-              {% for opt in facets.category %}
-              <option value="{{ opt }}" {% if filters.category.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
-              {% endfor %}
-            </select>
           </label>
           <label>
             Status
@@ -50,15 +66,6 @@
               <option value="">Any</option>
               {% for opt in facets.shared_by %}
               <option value="{{ opt }}" {% if filters.shared_by.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>
-            Tag
-            <select name="tag">
-              <option value="">Any</option>
-              {% for opt in facets.tag %}
-              <option value="{{ opt }}" {% if filters.tag.casefold() == opt.casefold() %}selected{% endif %}>{{ opt }}</option>
               {% endfor %}
             </select>
           </label>
@@ -176,6 +183,28 @@
           <a class="btn btn-secondary" href="/import">Import zip</a>
         </div>
       </form>
+      <hr>
+      <form id="collection-export-form" class="export-overlay-form" method="post" action="/export/collection">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="collection-scope">
+          Printable collection
+          <select id="collection-scope" name="scope">
+            <option value="selected">Selected recipes</option>
+            <option value="all">Whole library</option>
+          </select>
+        </label>
+        <label for="collection-style">
+          Cookbook style
+          <select id="collection-style" name="style">
+            {% for opt in print_style_options %}
+            <option value="{{ opt.name }}"{% if opt.name == default_print_style %} selected{% endif %}>{{ opt.label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="export-actions">
+          <button type="submit" class="btn-secondary">Export Markdown + Cookbook PDF</button>
+        </div>
+      </form>
     </div>
   </details>
 </div>
@@ -186,9 +215,26 @@
   {% endfor %}
 </form>
 
+{% include "_legend.html" %}
 {% include "_table.html" %}
 <script>
   (function () {
+    var legendEl = document.querySelector("[data-method-legend]");
+    if (legendEl) {
+      try {
+        if (window.localStorage && window.localStorage.getItem("recipeinator.methodLegendOpen") === "0") {
+          legendEl.open = false;
+        }
+      } catch (e) {}
+      legendEl.addEventListener("toggle", function () {
+        try {
+          if (window.localStorage) {
+            window.localStorage.setItem("recipeinator.methodLegendOpen", legendEl.open ? "1" : "0");
+          }
+        } catch (e) {}
+      });
+    }
+
     var exportForm = document.getElementById("export-form");
     if (exportForm) {
       exportForm.addEventListener("submit", function () {
@@ -202,6 +248,23 @@
           hidden.value = cb.value;
           hidden.setAttribute("data-dynamic", "1");
           exportForm.appendChild(hidden);
+        });
+      });
+    }
+
+    var collectionExportForm = document.getElementById("collection-export-form");
+    if (collectionExportForm) {
+      collectionExportForm.addEventListener("submit", function () {
+        collectionExportForm.querySelectorAll('input[type="hidden"][name="ids"][data-dynamic="1"]').forEach(function (el) {
+          el.remove();
+        });
+        document.querySelectorAll('#recipe-table input[name="ids"]:checked').forEach(function (cb) {
+          var hidden = document.createElement("input");
+          hidden.type = "hidden";
+          hidden.name = "ids";
+          hidden.value = cb.value;
+          hidden.setAttribute("data-dynamic", "1");
+          collectionExportForm.appendChild(hidden);
         });
       });
     }
@@ -350,6 +413,18 @@
       if (filterClearQuick) {
         filterClearQuick.hidden = count === 0;
       }
+      var tagField = filterForm.elements.namedItem("tag");
+      var activeTag = tagField && typeof tagField.value === "string" ? tagField.value.trim().toLowerCase() : "";
+      document.querySelectorAll(".method-legend .legend-item").forEach(function (link) {
+        var name = (link.getAttribute("data-method-name") || "").toLowerCase();
+        var isActive = activeTag !== "" && name === activeTag;
+        link.classList.toggle("is-active", isActive);
+        if (isActive) {
+          link.setAttribute("aria-current", "true");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      });
     }
 
     if (filterForm) {

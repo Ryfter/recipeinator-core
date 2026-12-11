@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}{{ recipe.title }}{% if recipe_info is defined and recipe_info.get('Version') %} ({{ recipe_info.get('Version') }}){% endif %} — Recipeinator{% endblock %}
 {% block header %}
 <nav class="recipe-bar" aria-label="Recipe navigation">
@@ -47,20 +48,63 @@
         </div>
       </details>
 
-      <details id="print" class="menu-sub"{% if open_panel == 'print' %} open{% endif %}>
-        <summary>Print</summary>
+      <details id="units" class="menu-sub">
+        <summary>Units{% if units %}: {{ 'Metric' if units == 'metric' else 'US' }}{% endif %}</summary>
         <div class="menu-sub-body">
-          <div class="print-links">
-            {% for link in print_links %}
-            <a class="btn btn-secondary" href="{{ link.href }}">{{ link.label }}</a>
+          <p class="units-control">Units: {% if units_links is defined and units_links and units %}<a href="{{ units_links['original'] }}">Original</a>{% else %}<strong aria-current="true">Original</strong>{% endif %} · {% if units is defined and units == 'metric' %}<strong aria-current="true">Metric</strong>{% elif units_links is defined and units_links %}<a href="{{ units_links['metric'] }}">Metric</a>{% else %}Metric{% endif %} · {% if units is defined and units == 'us' %}<strong aria-current="true">US</strong>{% elif units_links is defined and units_links %}<a href="{{ units_links['us'] }}">US</a>{% else %}US{% endif %}</p>
+        </div>
+      </details>
+
+      <details id="print" class="menu-sub"{% if open_panel == 'print' %} open{% endif %}>
+        <summary>Print and export</summary>
+        <div class="menu-sub-body">
+          <form class="print-style-form" method="get" action="/recipes/{{ recipe.recipe_id }}/print">
+            {% for param_key, param_val in print_scale_params.items() %}
+            <input type="hidden" name="{{ param_key }}" value="{{ param_val }}">
             {% endfor %}
-          </div>
+            <label>
+              Style
+              <select name="style">
+                {% for opt in print_style_options %}
+                <option value="{{ opt.name }}"{% if opt.name == default_print_style %} selected{% endif %}>{{ opt.label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label>
+              Paper
+              <select name="size">
+                {% for s_key, s_label in print_size_options %}
+                <option value="{{ s_key }}"{% if s_key == default_print_size %} selected{% endif %}>{{ s_label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <div class="print-links">
+              <button type="submit">Open print view</button>
+              <button type="submit" formaction="/recipes/{{ recipe.recipe_id }}/print/download" name="format" value="pdf" class="btn-secondary">PDF</button>
+              <button type="submit" formaction="/recipes/{{ recipe.recipe_id }}/print/download" name="format" value="png" class="btn-secondary">PNG</button>
+            </div>
+          </form>
           <div class="print-links download-links">
+            <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/export/markdown">Markdown</a>
+            <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/export/text{% if print_scale_params.get('scale') %}?scale={{ print_scale_params.get('scale') }}{% endif %}">Plain text</a>
+            <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/export/json">JSON</a>
             <a class="btn btn-secondary" href="/recipes/{{ recipe.recipe_id }}/cooklang">Cooklang</a>
-            {% for link in download_links %}
-            <a class="btn btn-secondary" href="{{ link.href }}">{{ link.label }}</a>
-            {% endfor %}
           </div>
+          <details class="menu-sub">
+            <summary>Classic quick links</summary>
+            <div class="menu-sub-body">
+              <div class="print-links">
+                {% for link in print_links %}
+                <a class="btn btn-secondary" href="{{ link.href }}">{{ link.label }}</a>
+                {% endfor %}
+              </div>
+              <div class="print-links download-links">
+                {% for link in download_links %}
+                <a class="btn btn-secondary" href="{{ link.href }}">{{ link.label }}</a>
+                {% endfor %}
+              </div>
+            </div>
+          </details>
           <p class="hint">PNG shows the first page; use PDF for long recipes.</p>
         </div>
       </details>
@@ -103,6 +147,16 @@
               Cookbooks
               <input type="text" name="cookbooks" value="{{ recipe_info.get('Cookbooks', '') }}" placeholder="comma-separated">
             </label>
+            {% set current_capture_type = recipe_info.get('Capture type', '') %}
+            <label>
+              Capture type
+              <select name="capture_type">
+                <option value="">None</option>
+                {% for opt in capture_types %}
+                <option value="{{ opt }}" {% if current_capture_type == opt %}selected{% endif %}>{{ opt }}</option>
+                {% endfor %}
+              </select>
+            </label>
             <label>
               Source type
               <select id="details-source-type" name="source_type">
@@ -114,7 +168,7 @@
             </label>
             {% for form_name, info_label, allowed_types in source_detail_meta %}
             <label data-source-types="{{ allowed_types }}">
-              {{ info_label }}
+              {{ 'Cookbook' if info_label == 'Book' else info_label }}
               <input type="text" name="{{ form_name }}" value="{{ recipe_info.get(info_label, '') }}">
             </label>
             {% if form_name == 'source' %}
@@ -129,15 +183,28 @@
             </label>
             {% endif %}
             {% endfor %}
-            <label class="checkbox-inline">
-              <input type="checkbox" name="private" value="yes" {% if recipe_info is defined and (recipe_info.get('Private') or '').strip().casefold() == 'yes' %}checked{% endif %}>
-              Private
-            </label>
+            <fieldset class="method-boxes">
+              <legend>Cooking method</legend>
+              <input type="hidden" name="methods_form" value="1">
+              {% for method in cooking_methods %}
+              <label class="checkbox-inline"><input type="checkbox" name="methods" value="{{ method }}"{% if method.casefold() in methods_ticked %} checked{% endif %}> {{ method }}</label>
+              {% endfor %}
+            </fieldset>
             <input type="hidden" name="private_form" value="1">
             <div class="details-actions">
               <button type="submit">Save details</button>
+              <label class="checkbox-inline">
+                <input type="checkbox" name="private" value="yes" {% if recipe_info is defined and (recipe_info.get('Private') or '').strip().casefold() == 'yes' %}checked{% endif %}>
+                Private
+              </label>
             </div>
           </form>
+          {% if can_split_steps is defined and can_split_steps %}
+          <form class="split-steps-form" method="post" action="/recipes/{{ recipe.recipe_id }}/split-steps">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" class="btn-secondary">Split steps into one per sentence</button>
+          </form>
+          {% endif %}
         </div>
       </details>
 
@@ -178,7 +245,7 @@
       </details>
 
       <details id="made-history" class="menu-sub"{% if open_panel == 'made-history' %} open{% endif %}>
-        <summary>Made history</summary>
+        <summary>Make history</summary>
         <div class="menu-sub-body made-panel">
           <p class="made-summary">
             {% if made_count == 0 %}Not made yet{% elif made_count == 1 %}Made once, last <time datetime="{{ made_last_iso }}">{{ made_last_display }}</time>{% else %}Made {{ made_count }} times, last <time datetime="{{ made_last_iso }}">{{ made_last_display }}</time>{% endif %}
@@ -277,12 +344,8 @@
         <button type="submit" class="menu-item menu-item-btn" aria-pressed="{{ 'true' if show_pictures else 'false' }}">Show pictures: {{ 'On' if show_pictures else 'Off' }}</button>
       </form>
 
-      <form method="post" action="/shopping/add">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="recipe_id" value="{{ recipe.recipe_id }}">
-        <input type="hidden" name="scale" value="{{ scale_input }}">
-        <button type="submit" class="menu-item menu-item-btn">Add to shopping list</button>
-      </form>
+      <a class="menu-item" href="{{ shopping_pick_url(recipe.recipe_id, scale_input, units_param) if shopping_pick_url is defined else '/recipes/' ~ recipe.recipe_id ~ '/shopping-pick' }}">Add to shopping list</a>
+      <a class="menu-item" href="/recipes/{{ recipe.recipe_id }}/plan-pick">Add to weekly menu</a>
       <a class="menu-item" href="/shopping">Shopping list{% if shopping_count is defined and shopping_count() %} ({{ shopping_count() }}){% endif %}</a>
       <a class="menu-item" href="/top">Top 10</a>
       <a class="menu-item" href="/pantry">Pantry</a>
@@ -295,8 +358,16 @@
 {% endblock %}
 {% block content %}
 <div class="recipe-title-row">
+  {% if title_methods is defined and title_methods %}
+  {#- Method icons ride after the title's last word (bound to it, so they wrap with the title).
+      The heading's name stays the title; each icon is a link named by its method. -#}
+  {% set full_title = recipe.title ~ ((' (' ~ recipe_info.get('Version') ~ ')') if recipe_info is defined and recipe_info.get('Version') else '') %}
+  {% set title_head, _sep, title_tail = full_title.rpartition(' ') %}
+  <h1 class="has-title-methods" aria-label="{{ full_title }}">{{ title_head }}{{ _sep }}<span class="title-last">{{ title_tail }}<span class="title-methods">{% for m in title_methods %}<a class="title-method" href="{{ m.href }}">{{ icon(m.name, m.name) }}</a>{% endfor %}</span></span></h1>
+  {% else %}
   <h1>{{ recipe.title }}{% if recipe_info is defined and recipe_info.get('Version') %} ({{ recipe_info.get('Version') }}){% endif %}</h1>
-  {% if rating_mark %}
+  {% endif %}
+  {% if rating_mark and (show_rating_mark is not defined or show_rating_mark) %}
   {% set rating_tooltip = current_review or "No reason given" %}
   <span title="{{ rating_tooltip }}" class="recipe-rating-mark{% if rating_style == 'stars' %} is-stars{% endif %}" aria-label="{{ rating_mark_label }}">{{ rating_mark }}</span>
   {% endif %}
@@ -305,7 +376,33 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit" class="btn-secondary made-quick-btn">+ Made it</button>
   </form>
+  <details class="add-to" id="add-to">
+    <summary class="btn-secondary add-to-btn">Add to&hellip;</summary>
+    <div class="add-to-panel">
+      <a class="add-to-choice" href="{{ shopping_pick_url(recipe.recipe_id, scale_input, units_param) if shopping_pick_url is defined else '/recipes/' ~ recipe.recipe_id ~ '/shopping-pick' }}">Shopping list</a>
+      <div class="add-to-choice add-to-plan">
+        <span class="add-to-label">Weekly menu</span>
+        {% include "_add_to_plan_form.html" %}
+      </div>
+    </div>
+  </details>
 </div>
+
+{% if page_facts %}
+<p class="recipe-facts" aria-label="Recipe facts">
+  {%- for fact in page_facts %}
+  {%- if fact.chips %}
+  <span class="recipe-fact recipe-methods"><span class="recipe-fact-label">{{ fact.label }}:</span> {% for chip in fact.chips %}<a class="method-chip" href="{{ chip.href }}" title="All recipes tagged {{ chip.label }}">{{ icon(chip.label) }}{{ chip.label }}</a>{% if not loop.last %} {% endif %}{% endfor %}</span>
+  {%- elif fact.icon %}
+  <span class="recipe-fact recipe-source-type" title="{{ fact.label }}: {{ fact.value }}"><span class="visually-hidden">{{ fact.label }}:</span>{{ icon(fact.icon) }}{{ fact.value }}</span>
+  {%- elif fact.is_cost %}
+  <span class="recipe-fact recipe-cost" title="{{ fact.tooltip }}">{{ fact.value }} <span class="recipe-cost-basis">({{ fact.meta }})</span></span>
+  {%- else %}
+  <span class="recipe-fact"><span class="recipe-fact-label">{{ fact.label }}:</span> {% if fact.href %}<a href="{{ fact.href }}" rel="noopener noreferrer" target="_blank">{{ fact.value }}</a>{% else %}{{ fact.value }}{% endif %}</span>
+  {%- endif %}
+  {%- endfor %}
+</p>
+{% endif %}
 
 {% if variant_of_id %}
 <div class="variant-banner">
@@ -341,7 +438,6 @@
   <div class="recipe-lead">
     <section id="ingredients">
       <h2>Ingredients</h2>
-      <p class="units-control">Units: {% if units_links is defined and units_links and units %}<a href="{{ units_links['original'] }}">Original</a>{% else %}Original{% endif %} · {% if units is defined and units == 'metric' %}Metric{% elif units_links is defined and units_links %}<a href="{{ units_links['metric'] }}">Metric</a>{% else %}Metric{% endif %} · {% if units is defined and units == 'us' %}US{% elif units_links is defined and units_links %}<a href="{{ units_links['us'] }}">US</a>{% else %}US{% endif %}</p>
       {% for label, group_items in ingredient_sections %}
         {% if label is not none %}
         <h3>{{ label }}</h3>
@@ -409,6 +505,22 @@
 
     <details id="info">
       <summary>Recipe info</summary>
+      {% if moved_notes or moved_story %}
+      <div class="info-moved">
+        {% if moved_notes %}
+        <div class="info-moved-notes">
+          <h3>Notes</h3>
+          <div class="prose">{{ moved_notes }}</div>
+        </div>
+        {% endif %}
+        {% if moved_story %}
+        <div class="info-moved-story">
+          <h3>Story</h3>
+          <div class="prose">{{ moved_story }}</div>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
       <table class="info-table">
         <tbody>
           {% for field_name, field_value in info_rows %}
@@ -446,33 +558,69 @@
 </section>
 {% endif %}
 
-{% if conversion_text %}
-<aside id="origin-box" class="origin-box" role="note" aria-label="Origin">
-  <strong>Origin:</strong> This recipe was converted from another form.
-  {{ conversion_text }}
-  Something may have changed in the conversion.
-  {% if needs_review %}It is marked <em>Needs review</em>: compare it with your original before relying on it.{% endif %}
-</aside>
-{% endif %}
-
 <section id="instructions">
   <h2>Instructions</h2>
-  {% for label, group_steps in instruction_sections %}
-    {% if label is not none %}
-    <h3>{{ label }}</h3>
-    {% endif %}
-    <ol>
-      {% for step in group_steps %}
-      <li>{{ step }}</li>
-      {% endfor %}
-    </ol>
-  {% endfor %}
+  {% if instruction_blocks is defined %}
+    {% for block in instruction_blocks %}
+      {% if block.kind == 'shared' %}
+      <ol>
+        {% for step in block.steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ol>
+      {% elif block.kind == 'method_groups' %}
+      {% if block.choose_one %}
+      <p class="method-groups-hint">Choose one</p>
+      {% endif %}
+      <div class="method-groups">
+        {% for group in block.groups %}
+        <div class="method-group">
+          <h3 class="method-group-title">{{ icon(group.icon) }}<span>{{ group.label }}</span></h3>
+          <ol>
+            {% for step in group.steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+          </ol>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <h3>{{ block.label }}</h3>
+      <ol>
+        {% for step in block.steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ol>
+      {% endif %}
+    {% endfor %}
+  {% else %}
+    {% for label, group_steps in instruction_sections %}
+      {% if label is not none %}
+      <h3>{{ label }}</h3>
+      {% endif %}
+      <ol>
+        {% for step in group_steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ol>
+    {% endfor %}
+  {% endif %}
 </section>
 
-<section id="{% if has_notes %}notes{% else %}add-note{% endif %}">
-  {% if has_notes %}
+{% set notes_shown = notes_on_page or cook_notes %}
+<section id="{% if notes_shown %}notes{% else %}add-note{% endif %}">
+  {% if notes_shown %}
   <h2>Notes</h2>
-  <div class="prose">{{ recipe.notes }}</div>
+  {% endif %}
+  {% if notes_on_page %}
+  <div class="prose">{{ own_notes }}</div>
+  {% endif %}
+  {% if cook_notes %}
+  <ul class="cook-notes">
+    {% for note in cook_notes %}
+    <li><time datetime="{{ note.date }}">{{ note.date }}</time>: {{ note.text }}</li>
+    {% endfor %}
+  </ul>
   {% endif %}
   {% if form_error and not open_panel %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
   <form id="note-form" class="note-form" method="post" action="/recipes/{{ recipe.recipe_id }}/notes">
@@ -509,7 +657,7 @@
 </section>
 {% endif %}
 
-{% if has_story %}
+{% if story_on_page %}
 <section id="story">
   <details id="story-disclosure" class="story-disclosure"{% if not story_closed %} open{% endif %}>
     <summary class="story-summary">
@@ -524,7 +672,7 @@
 {% if has_source_section %}
 <section id="source">
   <h2>Source</h2>
-  {% if source_text %}
+  {% if source_text and (show_source_line is not defined or show_source_line) %}
   <p class="source-line">{{ source_label }}: {% if source_href %}<a href="{{ source_href }}" rel="noopener noreferrer" target="_blank">{{ source_text }}</a>{% else %}{{ source_text }}{% endif %}</p>
   {% endif %}
   {% if has_source_note %}

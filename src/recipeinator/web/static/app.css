@@ -146,18 +146,6 @@
     body.page-list {
       padding: 0.55rem 1rem 1rem;
     }
-    body.page-list header.topbar {
-      gap: 0.35rem 0.7rem;
-      margin-bottom: 0.45rem;
-      padding-bottom: 0.35rem;
-    }
-    body.page-list header.topbar a.brand {
-      font-size: 1.05rem;
-    }
-    body.page-list header.topbar nav {
-      gap: 0.65rem;
-      font-size: 0.88rem;
-    }
     .list-toolbar {
       position: relative;
       display: flex;
@@ -1181,18 +1169,6 @@
       body.page-list {
         padding: 0.4rem 0.6rem 0.75rem;
       }
-      body.page-list header.topbar {
-        gap: 0.25rem 0.45rem;
-        margin-bottom: 0.35rem;
-        padding-bottom: 0.3rem;
-      }
-      body.page-list header.topbar a.brand {
-        font-size: 0.98rem;
-      }
-      body.page-list header.topbar nav {
-        gap: 0.45rem;
-        font-size: 0.82rem;
-      }
       .list-toolbar {
         flex-wrap: wrap;
         gap: 0.35rem;
@@ -1333,3 +1309,336 @@
     }
 
 .activity-failed td { color: #a33; }
+
+/* ---- Add to... control (recipe page), ingredient picker, weekly-menu picker ---- */
+.add-to { position: relative; flex: 0 0 auto; }
+.add-to > summary { list-style: none; cursor: pointer; padding: 0.35rem 0.8rem; border: 1px solid var(--border); border-radius: 4px; white-space: nowrap; font-weight: 600; }
+.add-to > summary::-webkit-details-marker { display: none; }
+.add-to[open] > summary { background: var(--hover); }
+.add-to-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 15rem; max-width: calc(100vw - 2rem); display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15); }
+.add-to-choice { display: block; }
+a.add-to-choice { padding: 0.45rem 0.5rem; border-radius: 4px; font-weight: 600; text-decoration: none; }
+a.add-to-choice:hover, a.add-to-choice:focus-visible { background: var(--hover); }
+.add-to-label { display: block; font-weight: 600; margin: 0 0 0.3rem 0.5rem; }
+.add-to-plan-form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0 0.5rem; }
+.add-to-plan-form select { min-height: 2.25rem; }
+.add-to-plan-form button, .shopping-pick button[type="submit"] { min-height: 2.5rem; }
+.shopping-pick-list { list-style: none; padding: 0; margin: 0.75rem 0 1rem; }
+.shopping-pick-list li { border-bottom: 1px solid var(--border); }
+.shopping-pick-list label { display: flex; gap: 0.6rem; align-items: center; padding: 0.55rem 0.25rem; cursor: pointer; }
+.shopping-pick-list input[type="checkbox"] { width: 1.25rem; height: 1.25rem; flex: 0 0 auto; }
+.shopping-pick-all { display: flex; gap: 1rem; }
+.shopping-pick .muted, .shopping-skip-note { color: var(--muted); }
+.shopping-skip-note { font-size: 0.9rem; margin: 0 0.4rem; }
+.shopping-pick-error { padding: 0.45rem 0.65rem; border-radius: 4px; background: var(--err-bg); color: var(--err-text); }
+@media (max-width: 600px) {
+  .add-to[open] { flex: 1 1 100%; }
+  .add-to-panel { position: static; margin-top: 0.4rem; min-width: 0; max-width: none; box-shadow: none; }
+}
+
+/* Pick one for me (random pick form) */
+.pick-form { max-width: 42rem; }
+.pick-group { border: 0; padding: 0; margin: 0 0 1.4rem; }
+.pick-group legend { font-weight: 700; padding: 0; margin-bottom: 0.4rem; }
+.pick-options { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin-top: 0.4rem; }
+.pick-options label { display: inline-flex; align-items: center; gap: 0.4rem; }
+.pick-group input[type="text"] { display: block; width: 100%; max-width: 36rem; box-sizing: border-box; margin-top: 0.3rem; padding: 0.55rem 0.7rem; }
+.pick-actions { border-top: 1px solid var(--border); padding-top: 1.1rem; margin-top: 1.4rem; }
+.pick-button { border-radius: 8px; padding: 0.65rem 1.6rem; min-width: 9rem; font-size: 1rem; }
+
+/* One page frame everywhere: reserve the scrollbar's space so pages do not shift sideways between short and long ones. */
+html { scrollbar-gutter: stable; }
+
+/* On the recipe page (Settings > On the recipe page): quiet facts line under the title,
+   cook's notes list, Notes/Story moved into Recipe info, and the Settings checkboxes. */
+.recipe-facts { display: flex; flex-wrap: wrap; gap: 0.2rem 1.1rem; margin: 0.15rem 0 0.9rem; color: var(--muted); font-size: 0.92rem; }
+.recipe-fact { overflow-wrap: anywhere; }
+.recipe-fact-label { font-weight: 600; }
+.cook-notes { margin: 0.4rem 0 0.9rem; padding-left: 1.2rem; }
+.cook-notes li { margin: 0.2rem 0; }
+.cook-notes time { color: var(--muted); font-size: 0.9rem; }
+.info-moved { margin: 0.6rem 0 0.8rem; }
+.info-moved h3 { font-size: 0.95rem; margin: 0.6rem 0 0.25rem; color: var(--muted); }
+.info-moved .prose { margin: 0; }
+.recipe-page-fields { border: 0; padding: 0; margin: 0.4rem 0 0.9rem; }
+.recipe-page-fields legend { font-weight: 600; padding: 0; margin-bottom: 0.3rem; }
+.recipe-page-options { display: flex; flex-wrap: wrap; gap: 0.45rem 1.2rem; }
+.recipe-page-options label { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+/* Cooking method: quiet chips in the facts line that open the recipe list filtered by that tag,
+   the method boxes in Details, the Units submenu in the recipe Menu, and the Settings preview. */
+.recipe-methods { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem; }
+.method-chip { display: inline-block; padding: 0.05rem 0.55rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); text-decoration: none; font-size: 0.86rem; line-height: 1.5; }
+.method-chip:hover, .method-chip:focus-visible { color: var(--text); border-color: currentColor; }
+.method-boxes { border: 0; padding: 0; margin: 0.3rem 0 0.6rem; display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; }
+.method-boxes legend { font-weight: 600; padding: 0; margin-bottom: 0.2rem; }
+#units .units-control { margin: 0.2rem 0; }
+#units .units-control strong { font-weight: 700; }
+.method-plan { margin: 0.4rem 0 1rem; padding-left: 1.2rem; }
+.method-plan li { margin: 0.35rem 0; }
+.method-plan .hint { display: block; }
+
+/* Details form: Save sits on one line with the Private box. */
+.details-form .details-actions { display: flex; align-items: center; gap: 0.5rem 1.25rem; flex-wrap: wrap; }
+.details-form .method-boxes { grid-column: 1 / -1; border: 0; padding: 0; margin: 0.25rem 0 0; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+.details-form .method-boxes legend { font-weight: 700; padding: 0; margin-bottom: 0.3rem; float: left; width: 100%; }
+.details-form .method-boxes label, .details-form .details-actions label { display: inline-flex; flex-direction: row; align-items: center; gap: 0.35rem; }
+/* Icons (drawn in recipeinator/web/icons.py, used through the _icons.html macro): line icons
+   that take the surrounding text colour, so they follow the light and dark themes. Method chips
+   on the recipe page, method icons after a title in the recipe list, large method icons after
+   the recipe title (bound to its last word so they wrap with it), and the Source icon fact. */
+.icon { display: inline-block; width: 1.1em; height: 1.1em; flex: none; vertical-align: -0.2em; overflow: visible; }
+.method-chip .icon { margin-right: 0.3em; }
+.recipe-source-type .icon { margin-right: 0.3em; }
+.row-methods { display: inline-flex; gap: 0.35em; margin-left: 0.2em; vertical-align: -0.15em; color: var(--muted); white-space: nowrap; }
+.row-methods .icon { vertical-align: 0; }
+.title-last { white-space: nowrap; }
+.title-methods { display: inline-flex; align-items: center; gap: 0.2rem; margin-left: 0.5rem; vertical-align: -0.12em; line-height: 1; }
+.title-method { display: inline-flex; padding: 0.15rem; border-radius: 8px; color: var(--accent); text-decoration: none; }
+.title-method:hover { background: var(--hover, rgba(127, 127, 127, 0.15)); color: var(--accent-hover, var(--accent)); }
+.title-method:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.title-method .icon { width: 1.85rem; height: 1.85rem; vertical-align: 0; stroke-width: 2; }
+@media (max-width: 640px) {
+  .title-methods { margin-left: 0.35rem; gap: 0.1rem; }
+  .title-method .icon { width: 1.6rem; height: 1.6rem; }
+}
+
+/* Settings > Tidy measurements preview and confirmation */
+.measurements-select-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0 1rem; }
+.measurements-group { margin: 1.25rem 0; }
+.measurements-recipe { border: 1px solid var(--border); border-radius: 6px; padding: 0.65rem 0.9rem; margin: 0.6rem 0; }
+.measurements-recipe-check { display: inline-flex; align-items: center; gap: 0.45rem; cursor: pointer; }
+.measurements-changes { margin: 0.45rem 0 0; padding-left: 1.4rem; }
+.measurements-changes li { margin: 0.25rem 0; }
+.measurements-diff code { font-size: 0.92em; }
+.measurements-ambiguous-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.measurements-choice-label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.92rem; }
+.measurements-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1.25rem; }
+
+/* ---- Cooking-method legend and compact search toolbar ---- */
+body.page-list .list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+}
+body.page-list #filter-form.list-search-form {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+body.page-list #filter-form input[type="search"].list-search-input {
+  flex: 1 1 11rem;
+  min-width: 7.5rem;
+  font-size: 0.88rem;
+  line-height: 1.25;
+  padding: 0.34rem 0.7rem;
+  border-radius: 999px;
+  height: 2rem;
+  box-sizing: border-box;
+}
+body.page-list #filter-form select.toolbar-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 10.5rem;
+  font-size: 0.84rem;
+  line-height: 1.25;
+  padding: 0.3rem 0.5rem;
+  height: 2rem;
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+body.page-list #filter-form button.toolbar-submit {
+  flex: 0 0 auto;
+  font-size: 0.84rem;
+  line-height: 1.25;
+  padding: 0.3rem 0.75rem;
+  height: 2rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+body.page-list .list-toolbar .toolbar-overlay > summary.toolbar-btn,
+body.page-list .list-toolbar a.toolbar-clear {
+  font-size: 0.84rem;
+  line-height: 1.25;
+  padding: 0.3rem 0.65rem;
+  height: 2rem;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.method-legend {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.3rem 0.65rem;
+  margin: 0 0 0.5rem;
+}
+.method-legend-summary {
+  cursor: pointer;
+  user-select: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.3;
+  list-style-position: inside;
+}
+.method-legend[open] > .method-legend-summary {
+  margin-bottom: 0.25rem;
+}
+.method-legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.22rem 0.35rem;
+}
+.method-legend .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.14rem 0.48rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  line-height: 1.3;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.method-legend .legend-item:hover,
+.method-legend .legend-item:focus-visible {
+  background: var(--hover, #eef1f4);
+  border-color: var(--border);
+}
+.method-legend .legend-item.is-active {
+  background: var(--butter, #eaf4fc);
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.method-legend .legend-item .icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  vertical-align: 0;
+  color: var(--accent);
+}
+.method-legend .legend-toggle {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-decoration: underline;
+  margin-left: 0.2rem;
+  padding: 0.14rem 0.3rem;
+  white-space: nowrap;
+}
+.method-legend .legend-toggle:hover,
+.method-legend .legend-toggle:focus-visible {
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  body.page-list .list-toolbar {
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    margin-bottom: 0.4rem;
+  }
+  body.page-list #filter-form.list-search-form {
+    display: contents;
+  }
+  body.page-list #filter-form input[type="search"].list-search-input {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    font-size: 0.94rem;
+    padding: 0.36rem 0.75rem;
+    height: 2.15rem;
+  }
+  body.page-list #filter-form select.toolbar-select {
+    flex: 1 1 calc(33.333% - 0.25rem);
+    max-width: none;
+    font-size: 0.8rem;
+    padding: 0.24rem 0.35rem;
+    height: 1.95rem;
+  }
+  body.page-list #filter-form button.toolbar-submit,
+  body.page-list .list-toolbar .toolbar-overlay > summary.toolbar-btn,
+  body.page-list .list-toolbar a.toolbar-clear {
+    font-size: 0.82rem;
+    padding: 0.28rem 0.6rem;
+    height: 1.95rem;
+  }
+  body.page-list .list-toolbar > #export-menu {
+    margin-left: auto;
+  }
+  .method-legend {
+    padding: 0.28rem 0.55rem;
+  }
+  .method-legend .legend-item {
+    font-size: 0.78rem;
+    padding: 0.12rem 0.4rem;
+  }
+}
+/* Method-grouped instructions (recipe page) and Details split-steps action */
+.method-groups-hint { margin: 0.85rem 0 0.4rem; font-size: 0.86rem; font-weight: 600; color: var(--muted); }
+.method-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.9rem; align-items: stretch; margin: 0.4rem 0 0.75rem; }
+.method-group { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem 1rem 0.25rem; min-width: 0; }
+.method-group-title { display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.75rem; font-size: 1.05rem; }
+.method-group-title .icon { width: 1.35rem; height: 1.35rem; color: var(--accent); vertical-align: 0; }
+.method-group ol { margin: 0; }
+.split-steps-form { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border); }
+/* Prices: shopping-list estimates, quick Paid form, Fred Meyer matches, receipt review, recipe cost */
+.shopping-estimate { margin: 0.5rem 0 0.75rem; font-size: 0.92rem; color: var(--muted); }
+.shopping-estimate-note { font-size: 0.86rem; }
+.shopping-price-notice, .prices-notice { margin: 0.5rem 0; padding: 0.45rem 0.7rem; border-radius: 4px; background: var(--done-bg); color: var(--done-text); font-size: 0.9rem; }
+.shopping-price-meta, .shopping-kroger-meta { display: inline-block; margin-left: 0.4rem; font-size: 0.84rem; color: var(--muted); }
+.shopping-kroger-promo { font-size: 0.8rem; }
+.paid-details, .kroger-pick-details { display: inline-block; margin-left: 0.35rem; vertical-align: middle; }
+.paid-details > summary, .kroger-pick-details > summary { list-style: none; cursor: pointer; display: inline-block; padding: 0.12rem 0.45rem; font-size: 0.82rem; border-radius: 4px; }
+.paid-details > summary::-webkit-details-marker, .kroger-pick-details > summary::-webkit-details-marker { display: none; }
+.kroger-pick-details > summary { color: var(--muted); border: 1px solid var(--border); background: var(--surface); }
+.paid-form, .kroger-pick-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.4rem; margin: 0.35rem 0 0.5rem; padding: 0.5rem 0.65rem; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 0.86rem; }
+.paid-form label { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.8rem; color: var(--muted); }
+.paid-form input, .paid-form select, .kroger-pick-form select { font: inherit; font-size: 0.86rem; padding: 0.25rem 0.4rem; border: 1px solid var(--border); border-radius: 4px; background: #fff; color: var(--text); }
+.paid-form input[name="price"], .paid-form input[name="size_amount"], .paid-form input[name="quantity"] { width: 5.2rem; }
+.receipt-review-table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+.receipt-review-table th, .receipt-review-table td { padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--border); text-align: left; }
+.receipt-review-table input[type="text"], .receipt-review-table input[type="number"] { width: 100%; min-width: 4.5rem; }
+.kroger-store-list { list-style: none; padding-left: 0; margin: 0.75rem 0; }
+.kroger-store-list li { margin: 0.45rem 0; }
+.kroger-store-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+.prices-clear-form { margin-top: 0.6rem; }
+.recipe-cost { color: var(--muted); }
+.recipe-cost-basis { font-size: 0.88em; }
+
+/* Pantry: photo-to-AI, barcode scan, use/toss buttons, and activity log */
+.pantry-notice { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 6px; margin: 0.5rem 0 1rem; }
+.pantry-barcode, .pantry-photo, .pantry-activity { margin: 1.5rem 0; }
+.pantry-barcode-controls { margin: 0.5rem 0 0.75rem; }
+.pantry-camera-wrap { margin-top: 0.6rem; display: flex; flex-direction: column; gap: 0.5rem; max-width: 420px; }
+.pantry-camera-wrap video { width: 100%; border-radius: 6px; border: 1px solid var(--border); background: #000; }
+.pantry-barcode-form { margin: 0.5rem 0 1rem; }
+.pantry-barcode-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
+.pantry-barcode-row input { flex: 1 1 200px; max-width: 320px; }
+.pantry-scanned-card { border: 1px solid var(--border); border-radius: 8px; padding: 0.9rem 1rem; margin: 0.75rem 0; }
+.pantry-scanned-meta { margin: 0 0 0.6rem; color: var(--muted); font-size: 0.92rem; }
+.pantry-action-buttons { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 0.75rem; }
+.pantry-btn-big { min-width: 7.5rem; padding: 0.75rem 1.25rem; font-size: 1.05rem; font-weight: 600; }
+.pantry-preview { border: 1px solid var(--border); border-radius: 8px; padding: 0.9rem 1rem; margin: 0.75rem 0 1.25rem; }
+.pantry-preview-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0 0.75rem; }
+.pantry-preview-list { list-style: none; padding: 0; margin: 0 0 0.9rem; }
+.pantry-preview-item { padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
+.pantry-preview-item label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; cursor: pointer; }
+.pantry-preview-item.is-unsure { color: var(--muted); }
+.pantry-badge { display: inline-block; font-size: 0.82rem; padding: 0.05rem 0.45rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
+.pantry-photo-fallback { margin-top: 1rem; }
+.pantry-fallback-step { margin: 0.75rem 0; }
+.pantry-activity-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.1rem; margin: 0.4rem 0 0.75rem; font-size: 0.92rem; color: var(--muted); }
+.pantry-activity-filters { display: inline-flex; gap: 0.55rem; }
+.pantry-activity-filters a.is-active { font-weight: 700; color: var(--text); text-decoration: none; }
+.pantry-activity-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.pantry-activity-table th, .pantry-activity-table td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); }

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Recipeinator heads-up</title>
-  <link rel="stylesheet" href="/static/hud.css">
+  <link rel="stylesheet" href="/static/hud.css?v={{ static_version }}">
 </head>
 <body data-csrf="{{ csrf_token }}">
   <main id="hud-pick" hidden>
@@ -35,6 +35,6 @@
   </form>
   <p id="hud-answer" aria-live="polite"></p>
   {% endif %}
-  <script src="/static/hud.js"></script>
+  <script src="/static/hud.js?v={{ static_version }}"></script>
 </body>
 </html>

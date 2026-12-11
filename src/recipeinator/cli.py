@@ -219,6 +219,22 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Folder for recipe pictures (defaults to RECIPEINATOR_MEDIA or <db>-media).",
     )
 
+    examples_parser = subparsers.add_parser(
+        "export-examples",
+        help="Write the corrected import examples to a JSON Lines file.",
+        description=(
+            "Write one JSON object per line (input, output, guess, cookbook) for every import "
+            "you reviewed and saved. Refuses to overwrite an existing file."
+        ),
+    )
+    examples_parser.add_argument("file", metavar="FILE.jsonl", help="New file to write.")
+    examples_parser.add_argument(
+        "--db",
+        metavar="PATH",
+        default=None,
+        help="Path to the SQLite database file (defaults to RECIPEINATOR_DB or per-user recipes.db).",
+    )
+
     password_parser = subparsers.add_parser(
         "password",
         help="Set, clear, or show the optional web password.",
@@ -793,6 +809,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             _print_error(str(exc))
             return 2
         print(zip_path)
+        return 0
+
+    if args.command == "export-examples":
+        from recipeinator.cookbooks import export_examples
+
+        target = Path(args.file)
+        if target.exists():
+            _print_error(f"{target} already exists; choose a new file name.")
+            return 2
+        db_path = Path(args.db) if args.db else default_db_path()
+        try:
+            with open_store(db_path) as store:
+                written = export_examples(store, target)
+        except FileExistsError:
+            _print_error(f"{target} already exists; choose a new file name.")
+            return 2
+        except (OSError, StoreError) as exc:
+            _print_error(str(exc))
+            return 2
+        print(f"Wrote {written} example{'s' if written != 1 else ''} to {target}")
         return 0
 
     if args.command in ("password", "token"):

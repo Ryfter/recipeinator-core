@@ -503,12 +503,6 @@ def test_web_download_bad_input_before_browser_lookup(tmp_path, monkeypatch):
     )
     assert (
         client.get(
-            "/recipes/sample-soup/print/download?format=pdf&style=fancy"
-        ).status_code
-        == 400
-    )
-    assert (
-        client.get(
             "/recipes/sample-soup/print/download?format=pdf&scale=nope"
         ).status_code
         == 400

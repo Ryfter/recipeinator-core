@@ -26,7 +26,7 @@ def test_constants():
     assert INFO_FIELDS.index("Variant of") < INFO_FIELDS.index("Variant")
     assert INFO_FIELDS.index("Variant") < INFO_FIELDS.index("Captured")
     assert "Do not use" in STATUS_VALUES
-    assert "Recipe book" in SOURCE_TYPES
+    assert "Cookbook" in SOURCE_TYPES and "Recipe book" not in SOURCE_TYPES
 
 
 def test_slug_length_cap_edges():

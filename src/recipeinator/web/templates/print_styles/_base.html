@@ -1,0 +1,103 @@
+{% if not embedded %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ recipe.title }} — {{ style_meta.label if style_meta is defined else style }} Print</title>
+  <style>
+    {% if size == 'card' %}
+    @page {
+      size: 6in 4in;
+      margin: 0.22in 0.25in 0.28in 0.25in;
+      @bottom-right {
+        content: "Card " counter(page);
+        font-size: 7.5pt;
+        color: #555;
+      }
+    }
+    {% elif size == 'card58' %}
+    @page {
+      size: 8in 5in;
+      margin: 0.28in 0.32in 0.32in 0.32in;
+      @bottom-right {
+        content: "Card " counter(page);
+        font-size: 8pt;
+        color: #555;
+      }
+    }
+    {% elif size == 'half' %}
+    @page {
+      size: 5.5in 8.5in;
+      margin: 0.4in 0.4in 0.5in 0.4in;
+      @bottom-right {
+        content: "Page " counter(page);
+        font-size: 8.5pt;
+        color: #555;
+      }
+    }
+    {% elif size == 'a4' %}
+    @page {
+      size: 210mm 297mm;
+      margin: 14mm 14mm 16mm 14mm;
+      @bottom-right {
+        content: "Page " counter(page);
+        font-size: 9pt;
+        color: #555;
+      }
+    }
+    {% else %}
+    @page {
+      size: 8.5in 11in;
+      margin: 0.55in 0.55in 0.6in 0.55in;
+      @bottom-right {
+        content: "Page " counter(page);
+        font-size: 9pt;
+        color: #555;
+      }
+    }
+    {% endif %}
+
+{{ print_styles_css | safe }}
+  </style>
+</head>
+<body class="print-page size-{{ size }} style-{{ style }}{% if render_mode %} render-{{ render_mode }}{% endif %}">
+  {% if not render_mode %}
+  <div class="no-print">
+    <div class="toolbar-row">
+      <button type="button" class="toolbar-btn" onclick="window.print()">Print / Save as PDF</button>
+      <a class="toolbar-link" href="{{ back_href }}">Back to recipe</a>
+      <span class="toolbar-group">
+        <strong>Paper:</strong>
+        {% for opt in size_links %}
+        <a class="toolbar-link{% if opt.active %} active{% endif %}" href="{{ opt.href }}">{{ opt.label }}</a>
+        {% endfor %}
+      </span>
+      {% if picture_toggle_link %}
+      <span class="toolbar-group">
+        <a class="toolbar-link{% if show_picture %} active{% endif %}" href="{{ picture_toggle_link.href }}">{{ picture_toggle_link.label }}</a>
+      </span>
+      {% endif %}
+      <span class="toolbar-group">
+        <a class="toolbar-link" href="{{ download_pdf_href }}">Download PDF</a>
+        <a class="toolbar-link" href="{{ download_png_href }}">Download PNG</a>
+      </span>
+    </div>
+    <div class="style-chooser" role="navigation" aria-label="Print styles">
+      {% for opt in style_links %}
+      <a class="style-card{% if opt.active %} active{% endif %}" href="{{ opt.href }}" title="{{ opt.description }}">
+        <span class="style-card-name">{{ opt.label }}</span>
+        <span class="style-card-desc">{{ opt.description }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="toolbar-help">
+      Choose a style and paper size above. Print, Download PDF, and Download PNG all use the selected style. PNG shows the first page; use PDF for long recipes.
+    </p>
+  </div>
+  {% endif %}
+{% endif %}
+{% block sheet_content %}{% endblock %}
+{% if not embedded %}
+</body>
+</html>
+{% endif %}

@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import re
 
+from recipeinator.measurements import (
+    UNIT_ALIASES,
+    case_preserved,
+    normalize_ingredient,
+)
 from recipeinator.model import Ingredient
 
 UFRAC = "½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞"
 
-_BULLET_RE = re.compile(r"^(?:[-*+]\s+|[•·▪◦]\s*)")
+_BULLET_RE = re.compile(r"^(?:[-*+–—]\s+|[•·▪◦]\s*)")
 
 _SLASH = r"[/\u2044]"
 _NUM = (
@@ -22,103 +27,7 @@ _AMOUNT_RE = re.compile(
     rf"^(?P<amount>{_NUM}(?:\s*(?:-|–|—|(?i:to))\s*{_NUM})?(?:\s*\([^()]*\))?)"
 )
 
-_CI_UNITS: dict[str, str] = {
-    # Measures -> number-invariant canonical abbreviations
-    "tsp": "tsp",
-    "tsps": "tsp",
-    "tspn": "tsp",
-    "teaspoon": "tsp",
-    "teaspoons": "tsp",
-    "tbsp": "tbsp",
-    "tbsps": "tbsp",
-    "tbs": "tbsp",
-    "tbl": "tbsp",
-    "tablespoon": "tbsp",
-    "tablespoons": "tbsp",
-    "fl oz": "fl oz",
-    "fl. oz": "fl oz",
-    "fl.oz": "fl oz",
-    "fluid ounce": "fl oz",
-    "fluid ounces": "fl oz",
-    "oz": "oz",
-    "ounce": "oz",
-    "ounces": "oz",
-    "lb": "lb",
-    "lbs": "lb",
-    "pound": "lb",
-    "pounds": "lb",
-    "g": "g",
-    "gram": "g",
-    "grams": "g",
-    "kg": "kg",
-    "kgs": "kg",
-    "kilogram": "kg",
-    "kilograms": "kg",
-    "ml": "ml",
-    "milliliter": "ml",
-    "milliliters": "ml",
-    "millilitre": "ml",
-    "millilitres": "ml",
-    "l": "l",
-    "liter": "l",
-    "liters": "l",
-    "litre": "l",
-    "litres": "l",
-    "pt": "pt",
-    "pint": "pt",
-    "pints": "pt",
-    "qt": "qt",
-    "quart": "qt",
-    "quarts": "qt",
-    "gal": "gal",
-    "gallon": "gal",
-    "gallons": "gal",
-    # Count/container words -> preserve singular/plural
-    "c": "cup",
-    "cup": "cup",
-    "cups": "cups",
-    "clove": "clove",
-    "cloves": "cloves",
-    "can": "can",
-    "cans": "cans",
-    "pinch": "pinch",
-    "pinches": "pinches",
-    "dash": "dash",
-    "dashes": "dashes",
-    "stick": "stick",
-    "sticks": "sticks",
-    "slice": "slice",
-    "slices": "slices",
-    "jar": "jar",
-    "jars": "jars",
-    "bunch": "bunch",
-    "bunches": "bunches",
-    "sprig": "sprig",
-    "sprigs": "sprigs",
-    "head": "head",
-    "heads": "heads",
-    "stalk": "stalk",
-    "stalks": "stalks",
-    "piece": "piece",
-    "pieces": "pieces",
-    "bottle": "bottle",
-    "bottles": "bottles",
-    "box": "box",
-    "boxes": "boxes",
-    "bag": "bag",
-    "bags": "bags",
-    "envelope": "envelope",
-    "envelopes": "envelopes",
-    "handful": "handful",
-    "handfuls": "handfuls",
-    "package": "package",
-    "pkg": "package",
-    "pkt": "package",
-    "packet": "package",
-    "packages": "packages",
-    "pkgs": "packages",
-    "packets": "packages",
-}
+_CI_UNITS: dict[str, str] = dict(UNIT_ALIASES)
 
 _CS_UNITS: dict[str, str] = {
     "T": "tbsp",
@@ -140,7 +49,6 @@ _MEASURE_UNITS: frozenset[str] = frozenset(
         "qt",
         "gal",
         "cup",
-        "cups",
     }
 )
 
@@ -184,7 +92,12 @@ def _parse_leading_amount_unit(
     unit_match = _UNIT_RE.match(after_amt)
     if unit_match:
         raw_unit = unit_match.group("unit")
-        cand_unit = _CS_UNITS.get(raw_unit) or _CI_UNITS[raw_unit.lower()]
+        if raw_unit in _CS_UNITS:
+            cand_unit = (
+                _CS_UNITS[raw_unit] if case_preserved(cleaned_line) else raw_unit
+            )
+        else:
+            cand_unit = _CI_UNITS[raw_unit.lower()]
         pos = after_amt_start + unit_match.end()
         while pos < len(cleaned_line) and cleaned_line[pos].isspace():
             pos += 1
@@ -297,8 +210,70 @@ def _split_top_level_comma(text: str) -> tuple[str, str | None]:
     return text.strip(), None
 
 
+# Words that describe how an ingredient is prepared. A trailing one with no comma
+# ("1 pound bacon chopped") is moved to preparation; the wider set also covers
+# descriptors written before the noun ("2 c. peeled, diced potatoes").
+_TRAILING_PREP_WORDS: frozenset[str] = frozenset(
+    {
+        "chopped", "diced", "minced", "sliced", "grated", "melted", "softened",
+        "peeled", "crushed", "shredded", "cubed",
+    }
+)
+_LEADING_PREP_WORDS: frozenset[str] = _TRAILING_PREP_WORDS | frozenset(
+    {
+        "cooked", "beaten", "sifted", "toasted", "drained", "pitted", "seeded",
+        "cored", "trimmed", "halved", "quartered", "mashed", "cooled", "chilled",
+        "finely", "coarsely", "thinly", "roughly", "freshly", "lightly", "and",
+    }
+)
+# "1 tablespoon each: black beans, lentils" or "1/4 cup following beans: white, pinto":
+# a colon list that must stay one ingredient instead of splitting at its first comma.
+_COLON_LIST_RE = re.compile(r"\b(?:each|following)\b[^,:]*:", re.IGNORECASE)
+
+
+def _all_prep_words(text: str) -> bool:
+    words = text.lower().split()
+    return bool(words) and all(w in _LEADING_PREP_WORDS for w in words)
+
+
+def _move_leading_descriptors(
+    name: str, preparation: str | None
+) -> tuple[str, str | None]:
+    """Turn ('peeled', 'diced potatoes') into ('potatoes', 'peeled, diced')."""
+    if preparation is None or not _all_prep_words(name):
+        return name, preparation
+    head, tail = _split_top_level_comma(preparation)
+    words = head.split()
+    cut = 0
+    while cut < len(words) and words[cut].lower() in _LEADING_PREP_WORDS:
+        cut += 1
+    if cut == 0 or cut == len(words):
+        return name, preparation
+    noun = " ".join(words[cut:])
+    descriptors = [name, " ".join(words[:cut])]
+    if tail:
+        descriptors.append(tail)
+    return noun, ", ".join(descriptors)
+
+
+def _move_trailing_prep_word(
+    name: str, preparation: str | None
+) -> tuple[str, str | None]:
+    """Turn ('bacon chopped', None) into ('bacon', 'chopped')."""
+    if preparation is not None or "(" in name:
+        return name, preparation
+    words = name.split()
+    if len(words) < 2 or words[-1].lower() not in _TRAILING_PREP_WORDS:
+        return name, preparation
+    if words[-2].lower() in _LEADING_PREP_WORDS or not words[-2][-1].isalpha():
+        return name, preparation
+    if not words[0][0].isalnum():
+        return name, preparation
+    return " ".join(words[:-1]), words[-1]
+
+
 def parse_ingredient_line(line: str) -> Ingredient:
-    """Parse a single ingredient line into an Ingredient without altering amount text."""
+    """Parse a single ingredient line into a canonical Ingredient."""
     cleaned_line = _collapse_whitespace(line)
     cleaned_line = _BULLET_RE.sub("", cleaned_line, count=1).strip()
     if not cleaned_line:
@@ -307,8 +282,26 @@ def parse_ingredient_line(line: str) -> Ingredient:
     amount, unit, rest_start = _parse_leading_amount_unit(cleaned_line)
     rest = cleaned_line[rest_start:]
 
+    colon_list = _COLON_LIST_RE.search(rest)
+    if colon_list is not None and colon_list.end() <= _find_top_level_comma(rest, 0):
+        return normalize_ingredient(
+            Ingredient(amount=amount, unit=unit, name=rest.strip(), preparation=None),
+            allow_case_t=True,
+            source_text=cleaned_line,
+        )
+
     name, preparation = _split_top_level_comma(rest)
     if not name:
-        return Ingredient(None, None, cleaned_line, None)
+        return normalize_ingredient(
+            Ingredient(None, None, cleaned_line, None),
+            allow_case_t=True,
+            source_text=cleaned_line,
+        )
 
-    return Ingredient(amount=amount, unit=unit, name=name, preparation=preparation)
+    name, preparation = _move_leading_descriptors(name, preparation)
+    name, preparation = _move_trailing_prep_word(name, preparation)
+    return normalize_ingredient(
+        Ingredient(amount=amount, unit=unit, name=name, preparation=preparation),
+        allow_case_t=True,
+        source_text=cleaned_line,
+    )

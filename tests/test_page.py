@@ -31,6 +31,7 @@ from recipeinator.model import (
     Recipe,
     source_link,
 )
+from recipeinator.page_fields import DEFAULT_PAGE_FIELDS, save_page_fields
 from recipeinator.prompts import PROMPT_INFO_FIELDS
 from recipeinator.scale import scale_recipe
 from recipeinator.share import (
@@ -95,6 +96,12 @@ def _make_recipe(
         notes=notes,
         source_note=source_note,
     )
+
+
+def _show_notes_and_story_on_page(db_path: Path) -> None:
+    """Tick Notes and Story in 'On the recipe page' (by default they sit in Recipe info)."""
+    with open_store(db_path) as st:
+        save_page_fields(st, [*DEFAULT_PAGE_FIELDS, "Notes", "Story"])
 
 
 def _open_details_ids(html: str) -> list[str]:
@@ -466,6 +473,7 @@ def test_recipe_page_layout_panels_compact_ingredients_and_source(tmp_path: Path
     with open_store(db_path) as st:
         assert st.add_markdown(render_markdown(simple)) == []
         assert st.add_markdown(render_markdown(bare)) == []
+    _show_notes_and_story_on_page(db_path)
 
     app = create_app(db_path, media_dir=media_dir)
     client = TestClient(app)
@@ -1284,7 +1292,8 @@ def test_menu_posts_keep_menu_and_panel_open_and_validate_query(tmp_path: Path) 
     assert r_det.headers["location"] == "/recipes/fennel-soup?menu=details"
     assert _open_details_ids(client.get(r_det.headers["location"]).text) == ["menu", "details"]
 
-    # 8. Story POST -> stays on #story-edit (and shows expanded #story-disclosure on page)
+    # 8. Story POST -> stays on #story-edit (Story sits in Recipe info by default, so no
+    # #story-disclosure on the page)
     r_story = client.post(
         "/recipes/fennel-soup/story",
         data={"csrf_token": token, "story": "First made on a rainy Tuesday."},
@@ -1295,7 +1304,6 @@ def test_menu_posts_keep_menu_and_panel_open_and_validate_query(tmp_path: Path) 
     assert _open_details_ids(client.get(r_story.headers["location"]).text) == [
         "menu",
         "story-edit",
-        "story-disclosure",
     ]
     # Clear story again so remaining assertions check menu ids cleanly
     r_clear_story = client.post(
@@ -1361,6 +1369,7 @@ def test_story_in_menu_and_collapsible_story_section_with_cookie(tmp_path: Path)
     rec = _make_recipe("ginger-biscuits", "Ginger Biscuits")
     with open_store(db_path) as st:
         assert st.add_markdown(render_markdown(rec)) == []
+    _show_notes_and_story_on_page(db_path)
 
     app = create_app(db_path)
     client = TestClient(app)
@@ -1484,6 +1493,7 @@ def test_optional_sections_not_rendered_when_empty(tmp_path: Path) -> None:
             variant_rec,
         ):
             assert st.add_markdown(render_markdown(rec)) == []
+    _show_notes_and_story_on_page(db_path)
 
     app = create_app(db_path)
     client = TestClient(app)

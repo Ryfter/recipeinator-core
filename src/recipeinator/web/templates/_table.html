@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon -%}
 <div id="recipe-table">
   <p class="count">{{ rows|length }} {% if rows|length == 1 %}recipe{% else %}recipes{% endif %}</p>
   {% if has_same_name_groups %}<p><a href="/same-name">Same-name recipes</a></p>{% endif %}
@@ -114,7 +115,8 @@
             {# Rows keep their data-* tr markup verbatim; stagger is via tbody tr:nth-child delays (capped at 12) in base.html, --i is set on Top/same-name list items/cards. #}
             <tr data-flag="{{ row.flag }}" data-rating="{{ row.rating }}" data-times-made="{{ row.times_made }}" data-last-made="{{ row.last_made }}">
               <td><input type="checkbox" name="ids" value="{{ row.recipe_id }}"></td>
-              <td><a href="/recipes/{{ row.recipe_id }}">{{ row.title }}{% if row.version is defined and row.version %} ({{ row.version }}){% endif %}</a></td>
+              {% set row_method_names = row_methods(row.tags) if row_methods is defined else [] %}
+              <td><a href="/recipes/{{ row.recipe_id }}">{{ row.title }}{% if row.version is defined and row.version %} ({{ row.version }}){% endif %}</a>{% if row_method_names %} <span class="row-methods">{% for method in row_method_names %}{{ icon(method, method) }}{% endfor %}</span>{% endif %}</td>
               <td>{{ row.category }}</td>
               <td>{{ row.status }}</td>
               <td{% if row.flag == 'up' or row.flag == 'down' %} title="{{ row_tooltip }}"{% endif %}>{% if row.flag == 'up' %}👍{% elif row.flag == 'down' %}👎{% endif %}</td>

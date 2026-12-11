@@ -52,8 +52,8 @@ def _make_enabled(db_path):
 
 
 def test_schema_version_and_old_database_upgrade(tmp_path):
-    assert SCHEMA_VERSION == 11
-    assert len(MIGRATIONS) == 11
+    assert SCHEMA_VERSION == 14
+    assert len(MIGRATIONS) == 14
 
     db_path = _db(tmp_path)
     conn = sqlite3.connect(db_path)

@@ -448,7 +448,7 @@ salt and pepper
     assert "Salt: to taste" in names
     assert "Pepper" in names
     assert "sugar" in names
-    assert any(ing.amount == "2" and ing.unit == "cups" and ing.name == "sugar" for ing in recipe.ingredients)
+    assert any(ing.amount == "2" and ing.unit == "cup" and ing.name == "sugar" for ing in recipe.ingredients)
     assert any("flour" in ing.name for ing in recipe.ingredients[5:])
     assert "salt and pepper" in names
 

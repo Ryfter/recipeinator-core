@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 
 from recipeinator.ai_structure import ai_structure
-from recipeinator.conversion import conversion_note
+from recipeinator.conversion import capture_type, conversion_note
 from recipeinator.format import parse_markdown, render_markdown
 from recipeinator.model import slug_id
 from recipeinator.parse.raw import parse_raw, split_cards
@@ -98,6 +98,7 @@ def _process_chunk(
         if "ai_structured" in flags
         else "Converted by the rule-based converter"
     )
+    info.setdefault("Capture type", capture_type(path.name))
     info["Conversion"] = conversion_note(method, path.name, today, flags)
     marked_recipe = dataclasses.replace(recipe, recipe_id=recipe_id, info=info)
 

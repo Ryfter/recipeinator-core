@@ -42,8 +42,8 @@ Grandma's Sunday morning staple.
     assert recipe.story == "Grandma's Sunday morning staple."
     assert len(recipe.ingredients) == 4
     assert len(recipe.instructions) == 3
-    assert recipe.ingredients[0] == Ingredient("2", "cups", "flour", None)
-    assert recipe.ingredients[2] == Ingredient("1 ½", "cups", "milk", None)
+    assert recipe.ingredients[0] == Ingredient("2", "cup", "flour", None)
+    assert recipe.ingredients[2] == Ingredient("1 1/2", "cup", "milk", None)
 
 
 def test_web_time_block_moves_times_to_info_and_keeps_additional_time_in_story() -> None:
@@ -210,7 +210,7 @@ Basic Batter
     assert result.missing == []
     assert result.recipe is not None
     assert result.recipe.ingredients == [
-        Ingredient("2", "cups", "flour", None),
+        Ingredient("2", "cup", "flour", None),
         Ingredient("1", "tsp", "salt", None),
         Ingredient("3", None, "eggs", None),
     ]
@@ -234,7 +234,7 @@ Quick Eggs
     assert result.missing == []
     assert result.recipe is not None
     assert result.recipe.ingredients == [
-        Ingredient("2", "cups", "flour", None),
+        Ingredient("2", "cup", "flour", None),
         Ingredient("1", "tsp", "salt", None),
         Ingredient("3", None, "eggs", None),
     ]
@@ -513,7 +513,7 @@ def test_table_on_line_one_not_consumed_as_title() -> None:
     assert result.missing == []
     assert result.recipe is not None
     assert result.recipe.title == "quick bread"
-    assert result.recipe.ingredients == [Ingredient("2", "cups", "flour", None)]
+    assert result.recipe.ingredients == [Ingredient("2", "cup", "flour", None)]
     assert result.recipe.instructions == ["Mix. 2. Bake."]
     result.recipe.recipe_id = "quick-bread"
     assert validate_markdown(render_markdown(result.recipe)) == []
@@ -790,3 +790,28 @@ def test_leading_based_on_line_takes_title_from_filename() -> None:
     assert recipe.title == "Winter Stew"
     assert [i.amount for i in recipe.ingredients] == ["1", "2", "3"]
     assert not recipe.story
+
+
+def test_heading_and_byline_regexes_linear_time() -> None:
+    from recipeinator.parse.raw import (
+        _BARE_METADATA_LABEL_RE,
+        _BYLINE_GROUP_RE,
+        _ING_SUFFIX_HEADING_RE,
+        _INSTR_SUFFIX_HEADING_RE,
+        _SERVINGS_SENTENCE_RE,
+    )
+
+    adversarial = [
+        "a" + " " * 20_000 + "ingredients!",
+        "a" + " " * 20_000 + "directions!",
+        "Serves" + " " * 20_000 + ":!",
+        "A" + " " * 20_000 + ", B #1!",
+    ]
+    start = time.monotonic()
+    for line in adversarial:
+        _ING_SUFFIX_HEADING_RE.search(line)
+        _INSTR_SUFFIX_HEADING_RE.search(line)
+        _BARE_METADATA_LABEL_RE.fullmatch(line)
+        _BYLINE_GROUP_RE.match(line)
+        _SERVINGS_SENTENCE_RE.search(line)
+    assert time.monotonic() - start < 0.5

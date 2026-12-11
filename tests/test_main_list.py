@@ -117,7 +117,9 @@ def test_main_page_default_toolbar_closed_overlays_and_valid_forms(tmp_path: Pat
     assert 'id="filter-active-badge" class="filter-badge" hidden' in toolbar
     assert 'id="filter-clear-quick" class="btn btn-secondary toolbar-clear" href="/" hidden' in toolbar
 
-    # All 9 advanced filters live inside #filter-menu's recipe-menu-panel overlay
+    # Primary row holds category, tag, and sort; less-used filters live inside #filter-menu
+    for field_name in ("category", "tag", "sort"):
+        assert f'name="{field_name}"' in toolbar
     filter_panel = toolbar.split('<details id="filter-menu"', 1)[1].split("</details>", 1)[0]
     assert 'class="recipe-menu-panel filter-overlay-panel"' in filter_panel
     assert 'class="recipe-menu-header"' in filter_panel
@@ -125,10 +127,8 @@ def test_main_page_default_toolbar_closed_overlays_and_valid_forms(tmp_path: Pat
     assert ">Close</button>" in filter_panel
     for field_name in (
         "ingredient",
-        "category",
         "status",
         "shared_by",
-        "tag",
         "cookbook",
         "review",
         "flag",

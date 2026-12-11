@@ -42,8 +42,10 @@ BROWSER_ENV = "RECIPEINATOR_BROWSER"
 FORMATS = ("pdf", "png")
 PAGE_SIZES_IN: dict[str, tuple[float, float]] = {
     "card": (6.0, 4.0),
+    "card58": (8.0, 5.0),
     "half": (5.5, 8.5),
     "full": (8.5, 11.0),
+    "a4": (8.27, 11.69),
 }
 CSS_PX_PER_IN = 96
 DEFAULT_TIMEOUT = 60.0

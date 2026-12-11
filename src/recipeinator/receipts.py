@@ -376,3 +376,280 @@ def lookup_barcode(
         size_amount=size_amount,
         size_unit=size_unit,
     )
+
+
+# ---------------------------------------------------------------------------
+# Rule-based plain-text receipt parser
+# ---------------------------------------------------------------------------
+
+_TEXT_SKIP_WORDS = frozenset(
+    {
+        "subtotal",
+        "sub total",
+        "sub-total",
+        "total",
+        "grand total",
+        "balance",
+        "balance due",
+        "tax",
+        "sales tax",
+        "change",
+        "change due",
+        "cash",
+        "debit",
+        "credit",
+        "visa",
+        "mastercard",
+        "amex",
+        "discover",
+        "tender",
+        "card",
+        "savings",
+        "you saved",
+        "total savings",
+        "loyalty",
+        "rewards",
+        "points",
+        "coupon",
+        "discount",
+        "thank you",
+        "thanks for shopping",
+        "receipt",
+        "approved",
+        "auth",
+        "reference",
+        "items sold",
+    }
+)
+
+_TRAILING_PRICE_RE = re.compile(
+    r"^(?P<left>.+?)\s+\$?(?P<price>\d{1,5}\.\d{2})(?:\s*[A-Za-z])?\s*$"
+)
+_NEG_PRICE_RE = re.compile(r"(?:-\s*\$?\d+\.\d{2}|\$?\d+\.\d{2}\s*-)\s*[A-Za-z]?\s*$")
+_QTY_PREFIX_RE = re.compile(
+    r"^(?P<qty>\d{1,3})\s*(?:x|×|@)\s+(?P<rest>.+)$", re.IGNORECASE
+)
+_QTY_AT_UNIT_RE = re.compile(
+    r"^(?P<qty>\d{1,3})\s*@\s*\$?\d+(?:\.\d{1,2})?\s+(?P<rest>.+)$", re.IGNORECASE
+)
+_QTY_SUFFIX_RE = re.compile(r"^(?P<rest>.+?)\s*(?:x|×)\s*(?P<qty>\d{1,3})$", re.IGNORECASE)
+_WEIGHT_AT_RE = re.compile(
+    r"^(?P<rest>.+?)\s+(?P<amt>\d+(?:\.\d+)?)\s*(?P<unit>lb|lbs|oz|kg|g)\s*@\s*\$?\d+(?:\.\d{1,2})?(?:/\w+)?$",
+    re.IGNORECASE,
+)
+_INLINE_SIZE_RE = re.compile(
+    r"\b(?P<amt>\d+(?:\.\d+)?)\s*(?P<unit>fl\s*oz|oz|lbs?|kg|g|ml|l|ct)\b\.?",
+    re.IGNORECASE,
+)
+_ISO_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+_US_DATE_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b")
+_STORE_LABEL_RE = re.compile(r"^\s*store\s*:\s*(.+?)\s*$", re.IGNORECASE)
+_DIVIDER_RE = re.compile(r"^[\s\-=*_#.]+$")
+
+
+def _normalize_text_unit(raw: str) -> str:
+    cleaned = " ".join(raw.casefold().replace(".", "").split())
+    if cleaned == "lbs":
+        return "lb"
+    if cleaned in _ALLOWED_UNITS:
+        return cleaned
+    return ""
+
+
+def _parse_receipt_date(text: str, today: date) -> str:
+    iso = _ISO_DATE_RE.search(text)
+    if iso:
+        cleaned = _clean_date(iso.group(1), today)
+        if cleaned:
+            return cleaned
+    us = _US_DATE_RE.search(text)
+    if us:
+        month, day_num, year_str = int(us.group(1)), int(us.group(2)), us.group(3)
+        year = 2000 + int(year_str) if len(year_str) == 2 else int(year_str)
+        try:
+            candidate = date(year, month, day_num).isoformat()
+        except ValueError:
+            return ""
+        return _clean_date(candidate, today)
+    return ""
+
+
+def _is_skip_line(name: str) -> bool:
+    lowered = " ".join(name.casefold().split())
+    if not lowered:
+        return True
+    if lowered in _TEXT_SKIP_WORDS:
+        return True
+    for word in (
+        "subtotal",
+        "sub total",
+        "sub-total",
+        "sales tax",
+        "balance due",
+        "change due",
+        "you saved",
+        "total savings",
+        "thank you",
+        "mastercard",
+        "visa",
+        "debit",
+        "approved",
+        "items sold",
+    ):
+        if word in lowered:
+            return True
+    if lowered.startswith(("total ", "tax ", "change ", "cash ", "card ", "savings ")):
+        return True
+    return False
+
+
+def parse_receipt_text(text: str, *, today: date | None = None) -> Reading:
+    """Parse pasted plain-text receipt lines into candidate purchase items."""
+    ref_today = today if today is not None else date.today()
+    if not isinstance(text, str) or not text.strip():
+        return Reading(
+            ok=False,
+            store="",
+            bought_on="",
+            lines=(),
+            notes=("Paste receipt lines with item names and prices.",),
+        )
+
+    store = ""
+    bought_on = ""
+    lines: list[Line] = []
+    skipped = 0
+
+    raw_lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for idx, raw in enumerate(raw_lines):
+        if _DIVIDER_RE.fullmatch(raw):
+            continue
+
+        # Explicit "Store: ..." header
+        store_match = _STORE_LABEL_RE.match(raw)
+        if store_match and not store:
+            store = _clean_text(store_match.group(1), 80)
+            continue
+
+        # Extract date if found on a header/date line
+        if not bought_on:
+            found_date = _parse_receipt_date(raw, ref_today)
+            if found_date:
+                bought_on = found_date
+                if _TRAILING_PRICE_RE.match(raw) is None:
+                    continue
+
+        # Skip discounts / negative prices
+        if _NEG_PRICE_RE.search(raw):
+            skipped += 1
+            continue
+
+        # Support comma-separated "item, qty, price" or "item, price"
+        parsed_line: Line | None = None
+        if "\t" in raw:
+            parts = [p.strip() for p in raw.split("\t") if p.strip()]
+            if len(parts) >= 2:
+                raw_price = _to_float(parts[-1])
+                if raw_price is not None and 0 <= raw_price <= 100000:
+                    qty_val = 1.0
+                    name_part = parts[0]
+                    if len(parts) >= 3:
+                        q_try = _to_float(parts[1])
+                        if q_try is not None and q_try > 0 and q_try <= 1000:
+                            qty_val = float(q_try)
+                    cleaned_name = _clean_text(name_part, 120)
+                    if cleaned_name and not _is_skip_line(cleaned_name):
+                        size_amt, size_unit = None, ""
+                        m_size = _INLINE_SIZE_RE.search(cleaned_name)
+                        if m_size:
+                            size_amt = _to_float(m_size.group("amt"))
+                            size_unit = _normalize_text_unit(m_size.group("unit"))
+                        parsed_line = Line(
+                            item=cleaned_name,
+                            price=f"{raw_price:.2f}",
+                            quantity=qty_val,
+                            size_amount=size_amt,
+                            size_unit=size_unit,
+                            upc="",
+                        )
+
+        if parsed_line is None:
+            match = _TRAILING_PRICE_RE.match(raw)
+            if match is None:
+                # Possible store name on the very first non-divider line
+                if idx == 0 and not store and not any(ch.isdigit() for ch in raw):
+                    candidate_store = _clean_text(raw, 80)
+                    if candidate_store and not _is_skip_line(candidate_store):
+                        store = candidate_store
+                continue
+
+            left = match.group("left").strip()
+            price_val = _to_float(match.group("price"))
+            if price_val is None or price_val < 0 or price_val > 100000:
+                skipped += 1
+                continue
+
+            quantity = 1.0
+            size_amount: float | None = None
+            size_unit = ""
+
+            # Check "Item 2 lb @ 1.99/lb"
+            w_match = _WEIGHT_AT_RE.match(left)
+            if w_match:
+                left = w_match.group("rest").strip()
+                size_amount = _to_float(w_match.group("amt"))
+                size_unit = _normalize_text_unit(w_match.group("unit"))
+            else:
+                q_at = _QTY_AT_UNIT_RE.match(left)
+                if q_at:
+                    quantity = float(int(q_at.group("qty")))
+                    left = q_at.group("rest").strip()
+                else:
+                    q_pre = _QTY_PREFIX_RE.match(left)
+                    if q_pre:
+                        quantity = float(int(q_pre.group("qty")))
+                        left = q_pre.group("rest").strip()
+                    else:
+                        q_suf = _QTY_SUFFIX_RE.match(left)
+                        if q_suf:
+                            quantity = float(int(q_suf.group("qty")))
+                            left = q_suf.group("rest").strip()
+
+            cleaned_name = _clean_text(left, 120)
+            if not cleaned_name or _is_skip_line(cleaned_name):
+                skipped += 1
+                continue
+
+            if size_amount is None:
+                m_size = _INLINE_SIZE_RE.search(cleaned_name)
+                if m_size:
+                    size_amount = _to_float(m_size.group("amt"))
+                    size_unit = _normalize_text_unit(m_size.group("unit"))
+
+            parsed_line = Line(
+                item=cleaned_name,
+                price=f"{price_val:.2f}",
+                quantity=max(1.0, quantity),
+                size_amount=size_amount,
+                size_unit=size_unit,
+                upc="",
+            )
+
+        if len(lines) < 200:
+            lines.append(parsed_line)
+
+    notes: list[str] = []
+    if skipped:
+        notes.append(
+            f"{skipped} non-item line{'s were' if skipped != 1 else ' was'} skipped."
+        )
+    if not lines:
+        notes.append("No item lines with prices were found in that text.")
+
+    return Reading(
+        ok=bool(lines),
+        store=store,
+        bought_on=bought_on,
+        lines=tuple(lines),
+        notes=tuple(notes),
+    )

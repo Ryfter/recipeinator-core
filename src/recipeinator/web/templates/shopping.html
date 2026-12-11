@@ -104,6 +104,11 @@
     <li>
       <a href="/recipes/{{ entry.recipe_id }}">{{ entry.title }}</a>
       <span>Scale: {{ entry.scale }}</span>
+      {% if entry.skipped_count %}
+      <a class="shopping-skip-note" href="{{ entry.pick_url }}">Skipping {{ entry.skipped_count }} ingredient{{ '' if entry.skipped_count == 1 else 's' }}</a>
+      {% else %}
+      <a class="shopping-skip-note" href="{{ entry.pick_url }}">Choose ingredients</a>
+      {% endif %}
       <form method="post" action="/shopping/remove" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="recipe_id" value="{{ entry.recipe_id }}">
@@ -116,6 +121,12 @@
 
 <div class="shopping-controls no-print">
   <button type="button" id="shopping-print">Print</button>
+  {% if kroger_ready %}
+  <form method="post" action="/shopping/check-prices">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn-secondary" id="check-fred-meyer-prices">Check Fred Meyer prices</button>
+  </form>
+  {% endif %}
   <form method="post" action="/shopping/checked/clear">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit" id="shopping-uncheck-all">Uncheck all</button>
@@ -125,6 +136,81 @@
     <button type="submit">Clear the list</button>
   </form>
 </div>
+
+{% if price_error %}
+<p class="form-error no-print" role="alert">{{ price_error }}</p>
+{% endif %}
+{% if price_notice %}
+<p class="shopping-price-notice no-print" role="status">{{ price_notice }}</p>
+{% endif %}
+
+{% if price_summary is defined and price_summary and price_summary.estimated_total is not none %}
+<p class="shopping-estimate" title="Estimated from recorded purchase prices. Actual costs vary by store.">
+  Estimated total: <strong>${{ "%.2f"|format(price_summary.estimated_total) }}</strong>
+  {% if price_summary.unpriced_count %}
+  <span class="shopping-estimate-note">({{ price_summary.unpriced_count }} item{{ '' if price_summary.unpriced_count == 1 else 's' }} had no price)</span>
+  {% endif %}
+</p>
+{% endif %}
+
+<datalist id="shopping-known-stores">
+  {% for known_store in known_stores or [] %}
+  <option value="{{ known_store }}"></option>
+  {% endfor %}
+</datalist>
+
+{% macro item_price_bits(entry, item_name) %}
+  {% if entry.price_info %}
+  <span class="shopping-price-meta">{{ entry.price_info.latest_display }}{% if entry.price_info.cheapest_display %} &middot; {{ entry.price_info.cheapest_display }}{% endif %}</span>
+  {% endif %}
+  {% if entry.kroger_match %}
+  <span class="shopping-kroger-meta" title="{{ entry.kroger_match.description }}">
+    Fred Meyer:
+    {% if entry.kroger_match.effective_price is not none %}
+      ${{ "%.2f"|format(entry.kroger_match.effective_price) }}{% if entry.kroger_match.has_promo and entry.kroger_match.regular_price %} <span class="shopping-kroger-promo">(reg ${{ "%.2f"|format(entry.kroger_match.regular_price) }})</span>{% endif %}
+    {% else %}
+      price unavailable
+    {% endif %}
+    {% if entry.kroger_match.size %} ({{ entry.kroger_match.size }}){% endif %}
+  </span>
+  {% if entry.kroger_matches and entry.kroger_matches|length > 1 %}
+  <details class="kroger-pick-details no-print">
+    <summary>Match</summary>
+    <form method="post" action="/shopping/price-match" class="kroger-pick-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="item_key" value="{{ entry.purchase_key }}">
+      <select name="product_id" aria-label="Fred Meyer match for {{ item_name }}">
+        {% for opt in entry.kroger_matches %}
+        <option value="{{ opt.product_id }}"{% if entry.kroger_match and opt.product_id == entry.kroger_match.product_id %} selected{% endif %}>{{ opt.description }}{% if opt.size %} ({{ opt.size }}){% endif %}{% if opt.effective_price is not none %} — ${{ "%.2f"|format(opt.effective_price) }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn-secondary">Pick</button>
+    </form>
+  </details>
+  {% endif %}
+  {% endif %}
+  <details class="paid-details no-print">
+    <summary class="btn-secondary paid-btn">Paid</summary>
+    <form method="post" action="/shopping/paid" class="paid-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="item" value="{{ item_name }}">
+      <label>Store <input type="text" name="store" list="shopping-known-stores" value="{{ last_store or '' }}"></label>
+      <label>Price <input type="number" name="price" step="0.01" min="0" inputmode="decimal" required></label>
+      <label>Size <input type="number" name="size_amount" step="any" min="0"></label>
+      <label>Unit
+        <select name="size_unit">
+          <option value="">—</option>
+          {% for unit_opt in size_units or [] %}
+          <option value="{{ unit_opt }}">{{ unit_opt }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Qty <input type="number" name="quantity" step="1" min="1" value="1"></label>
+      <label>Date <input type="date" name="bought_on" value="{{ today or '' }}"></label>
+      <button type="submit">Save</button>
+    </form>
+  </details>
+{% endmacro %}
 
 <section class="shopping-merged">
   <h2 class="no-print">Merged list</h2>
@@ -154,6 +240,7 @@
             <input type="hidden" name="name" value="{{ extra.name }}">
             <button type="submit">Remove</button>
           </form>
+          {{ item_price_bits(extra, extra.name) }}
         </li>
       {% else %}
         {% set line = item.line %}
@@ -171,6 +258,7 @@
         <label>Aisle <select name="aisle" aria-label="Aisle for {{ line.name }}">{% for aisle_option in aisles %}<option value="{{ aisle_option }}"{% if aisle_option == line.aisle %} selected{% endif %}>{{ aisle_option }}</option>{% endfor %}</select></label>
         <button type="submit">Move</button>
       </form>
+      {{ item_price_bits(line, line.name) }}
     </li>
     {% else %}
     <li class="shopping-item{% if line.checked %} is-checked{% endif %}" data-aisle="{{ line.aisle }}" data-name="{{ line.name }}">
@@ -186,6 +274,7 @@
         <label>Aisle <select name="aisle" aria-label="Aisle for {{ line.name }}">{% for aisle_option in aisles %}<option value="{{ aisle_option }}"{% if aisle_option == line.aisle %} selected{% endif %}>{{ aisle_option }}</option>{% endfor %}</select></label>
         <button type="submit">Move</button>
       </form>
+      {{ item_price_bits(line, line.name) }}
     </li>
     {% endif %}
       {% endif %}

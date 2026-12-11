@@ -115,8 +115,11 @@ def _units_radios(html):
 
 
 def _units_control(html):
-    match = re.search(r"class=\"units-control\".*?</p>", html, re.S)
+    """The Units choice, which lives in the recipe Menu's Units submenu."""
+    menu = html.split('<details id="units"', 1)[1].split("</details>", 1)[0]
+    match = re.search(r"class=\"units-control\".*?</p>", menu, re.S)
     assert match is not None
+    assert "units-control" not in _ingredients_segment(html)
     return match.group(0)
 
 

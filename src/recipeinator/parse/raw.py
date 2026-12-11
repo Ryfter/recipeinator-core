@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from recipeinator.instructions import group_method_instructions, match_method_prefix
 from recipeinator.model import Ingredient, Recipe, source_link
 from recipeinator.parse.ingredients import (
     _AMOUNT_RE,
@@ -25,14 +26,14 @@ _ING_PREFIX_HEADING_RE = re.compile(
     r"^ingredients?\s+(?P<label>for\s+.+)$", re.IGNORECASE
 )
 _ING_SUFFIX_HEADING_RE = re.compile(
-    r"^(?P<label>.+?)\s+ingredients?$", re.IGNORECASE
+    r"^(?P<label>.*\S)\s++ingredients?$", re.IGNORECASE
 )
 _INSTR_PREFIX_HEADING_RE = re.compile(
     r"^(?:directions?|instructions?|method|steps?)\s+(?P<label>for\s+.+)$",
     re.IGNORECASE,
 )
 _INSTR_SUFFIX_HEADING_RE = re.compile(
-    r"^(?P<label>.+?)\s+(?:directions?|instructions?|method)$",
+    r"^(?P<label>.*\S)\s++(?:directions?|instructions?|method)$",
     re.IGNORECASE,
 )
 
@@ -96,9 +97,9 @@ _TABLE_HEADER_WORDS: frozenset[str] = frozenset(
     }
 )
 
-_BULLET_MARKER_RE = re.compile(r"^(?:[-*+]\s+|[•·▪◦]\s*)")
-_ING_LIST_MARKER_RE = re.compile(r"^(?:\d+[.)]\s+|[-*]\s+|\+\s*(?=\S)|[•·▪◦]\s*)")
-_CARD_ING_MARKER_RE = re.compile(r"^(?:[-*]\s+|\+\s*(?=\S)|[•·▪◦]\s*)")
+_BULLET_MARKER_RE = re.compile(r"^(?:[-*+–—]\s+|[•·▪◦]\s*)")
+_ING_LIST_MARKER_RE = re.compile(r"^(?:\d+[.)]\s+|[-*–—]\s+|\+\s*(?=\S)|[•·▪◦]\s*)")
+_CARD_ING_MARKER_RE = re.compile(r"^(?:[-*–—]\s+|\+\s*(?=\S)|[•·▪◦]\s*)")
 _STEP_MARKER_RE = re.compile(
     r"^(?:step\s*\d+\s*[.):\-–]?\s*|\d+\s*[.)](?:\s+|$)|\d+\s+[-–]\s+|[-*+]\s+|[•·▪◦]\s*)",
     re.IGNORECASE,
@@ -132,8 +133,14 @@ _METADATA_LABELS: tuple[tuple[str, str | None, str], ...] = (
     ("yield", "Servings", "Yield"),
 )
 
+# A labelled credit line: 'From: Ann Lee', 'Submitted by: Ann Lee'. The colon is required.
+_CREDIT_LABEL_RE = re.compile(
+    r"^(?:from|submitted\s+by|shared\s+by|contributed\s+by|recipe\s+from)\s*:\s*(?P<name>\S.*)$",
+    re.IGNORECASE,
+)
+
 _BARE_METADATA_LABEL_RE = re.compile(
-    r"^(?:servings|yield|prep time|cook time|total time|serves)\s*:?\s*$",
+    r"^(?:servings|yield|prep time|cook time|total time|serves)\s*+(?::\s*+)?$",
     re.IGNORECASE,
 )
 
@@ -696,7 +703,10 @@ def _parse_instructions_section(
 
         body = " ".join(cleaned.split())
         if body:
-            raw_entries.append(("unmarked", body, None))
+            if match_method_prefix(body) is not None:
+                raw_entries.append(("own", body, None))
+            else:
+                raw_entries.append(("unmarked", body, None))
 
     # Promote label-shaped lines only when the next non-empty entry is a step.
     entries: list[tuple[str, str]] = []
@@ -1075,6 +1085,17 @@ def _match_metadata_line(cleaned: str) -> tuple[str | None, str, str] | None:
     return None
 
 
+def _match_credit_label(cleaned: str) -> str | None:
+    """The name in 'From: Ann Lee' / 'Submitted by: Ann Lee' / 'Shared by: Ann Lee', else None."""
+    match = _CREDIT_LABEL_RE.match(cleaned.strip())
+    if match is None:
+        return None
+    name = " ".join(match.group("name").split())
+    if not (1 <= len(name) <= 80) or "\t" in name or "|" in name or name[-1] in "!?":
+        return None
+    return name
+
+
 def _match_time_metadata_line(
     cleaned: str,
 ) -> tuple[str | None, str, str] | None:
@@ -1247,6 +1268,14 @@ def _preprocess_lines_with_map(
                     first_was_metadata = True
                 idx += 1
                 continue
+
+        credit = _match_credit_label(cleaned)
+        if credit is not None:
+            if is_first:
+                first_was_metadata = True
+            meta_info.setdefault("Shared by", credit)
+            idx += 1
+            continue
 
         meta = _match_metadata_line(cleaned)
         if meta is not None:
@@ -2138,8 +2167,15 @@ def _parse_card(
         return None
 
     info = dict(meta_info) if meta_info else {}
+    story_text = [ln for ln in story_lines if ln.strip()]
+    if contributor is None and len(story_text) == 1:
+        byline = _match_byline(story_text[0])
+        if byline is not None:
+            contributor = byline
+            story_lines = []
     if contributor:
         info["Shared by"] = contributor
+    _pull_servings(instructions, info)
     story_lines = _move_story_source_to_info(story_lines, info)
 
     combined_notes: list[str] = []
@@ -2149,6 +2185,10 @@ def _parse_card(
         if combined_notes:
             combined_notes.append("")
         combined_notes.extend(card_notes_lines)
+
+    instructions, instruction_groups = group_method_instructions(
+        instructions, instruction_groups
+    )
 
     recipe = Recipe(
         title=title,
@@ -2162,6 +2202,295 @@ def _parse_card(
         source_note=source_note,
         ingredient_groups=ingredient_groups,
         instruction_groups=instruction_groups,
+    )
+    return ParseResult(recipe=recipe, missing=[])
+
+
+# --- Community cookbook pages (photo OCR) -----------------------------------
+# A page reads: title, the submitter's byline, ingredient lines (some wrapped onto a
+# second line), then one or two prose paragraphs, often ending "Serves 6." and a
+# word of advice. Used only when every other reading of a headingless text fails.
+
+_BYLINE_GROUP_RE = re.compile(
+    r"^(?P<name>[^,]*[^,\s])\s*+,\s*+(?P<group>[A-Z][A-Za-z.'’\- ]*+#\s*+\d+)$"
+)
+_NOT_A_NAME_FIRST_WORDS = frozenset(
+    {
+        "serve", "serves", "bake", "enjoy", "chill", "cool", "stir", "mix", "top",
+        "garnish", "makes", "yield", "yields", "add", "cook", "heat", "fry", "boil",
+        "salt", "pepper", "fresh", "chopped", "sliced", "diced",
+    }
+)
+_SERVINGS_SENTENCE_RE = re.compile(
+    r"(?:^|(?<=[.!?;])\s++)(?P<label>serves|makes|yields?)\s*+(?::\s*+)?"
+    r"(?P<value>(?:about\s++)?\d[^.!?;]{0,30}?)\s*+(?:[.!?]++\s*+)?$",
+    re.IGNORECASE,
+)
+_COMMENTARY_LEAD_RE = re.compile(
+    r"^(?:you\s+(?:can|could|may|might)|i\s+(?:think|like|use|prefer|usually|often|"
+    r"always|find|add)|in\s+place\s+of|instead\s+of|we\s+(?:like|prefer|usually)|"
+    r"my\s+(?:family|kids|husband|wife|mother|grandmother)|this\s+(?:is|recipe)|"
+    r"notes?\b|tips?\b)",
+    re.IGNORECASE,
+)
+_TERMINAL_RE = re.compile(r"[.!?][\"'”)]*$")
+
+
+def _match_byline(text: str) -> str | None:
+    """Return a submitter byline ('Ann Lee' or 'Ann Lee, Elm Club #4'), else None."""
+    s = " ".join(text.split())
+    if not s or s.endswith("."):
+        return None
+    group_match = _BYLINE_GROUP_RE.match(s)
+    if group_match is not None:
+        name = group_match.group("name")
+        group = " ".join(group_match.group("group").split())
+        if _is_contributor_name(name):
+            return f"{name}, {group}"
+        return None
+    if not _is_contributor_name(s):
+        return None
+    if s.split()[0].lower() in _NOT_A_NAME_FIRST_WORDS:
+        return None
+    return s
+
+
+def _pull_servings(steps: list[str], info: dict[str, str]) -> None:
+    """Move a trailing 'Serves 6.' / 'Makes 2 dozen' sentence from the last step to info.
+
+    When Servings is already known, a last step that is only a servings line is dropped.
+    """
+    if not steps:
+        return
+    match = _SERVINGS_SENTENCE_RE.search(steps[-1])
+    if match is None:
+        return
+    if match.start() == 0 and len(steps) == 1:
+        return
+    if "Servings" in info:
+        if match.start() == 0:
+            steps.pop()
+        return
+    label = match.group("label").lower()
+    value = match.group("value").strip()
+    info["Servings"] = f"Makes {value}" if label == "makes" else value
+    rest = steps[-1][: match.start()].strip()
+    if rest:
+        steps[-1] = rest
+    else:
+        steps.pop()
+
+
+_CREDIT_JOIN_WORDS = frozenset({"of", "and", "the", "de", "van", "von", "la", "le", "du"})
+_CREDIT_WORD_RE = re.compile(r"^(?:&|[A-Z][A-Za-z.'’\-]*|[A-Z]\.)$")
+_CREDIT_ABBREVIATIONS = frozenset({"jr.", "sr.", "inc.", "co.", "ltd.", "st."})
+
+
+def _match_trailing_credit(text: str) -> str | None:
+    """A closing credit line: 'Jane Q. Doe', 'Oregon Oyster Farms', 'Ann & Bo Lee, Elm Club #4', else None.
+
+    Two to six capitalised words (with '&', initials and apostrophes allowed), not a
+    cooking step, and not a sentence: it may end with a period only after an initial.
+    """
+    s = " ".join(text.split())
+    if not s or len(s) > 80:
+        return None
+    name, suffix = s, ""
+    group_match = _BYLINE_GROUP_RE.match(s)
+    if group_match is not None:
+        name = group_match.group("name").strip()
+        suffix = ", " + " ".join(group_match.group("group").split())
+    words = name.split()
+    if not (2 <= len(words) <= 6):
+        return None
+    if words[0].lower().strip(".,") in _NOT_A_NAME_FIRST_WORDS or words[0] == "&":
+        return None
+    if name.endswith(".") and not (
+        _INITIAL_WORD_RE.match(words[-1]) or words[-1].lower() in _CREDIT_ABBREVIATIONS
+    ):
+        return None
+    for word in words:
+        if word.lower() in _CREDIT_JOIN_WORDS and word is not words[0]:
+            continue
+        if _CREDIT_WORD_RE.match(word) is None:
+            return None
+    if not any(ch.islower() for ch in name):
+        return None
+    return name + suffix
+
+
+def _pull_trailing_credit(steps: list[str], info: dict[str, str]) -> bool:
+    """Move a closing credit line (the last step) to Shared by; never the only step."""
+    if len(steps) < 2:
+        return False
+    credit = _match_trailing_credit(steps[-1])
+    if credit is None:
+        return False
+    known = info.get("Shared by", "").strip()
+    if known and known.casefold() != credit.casefold():
+        return False
+    info.setdefault("Shared by", credit)
+    steps.pop()
+    return True
+
+
+def _pull_trailing_meta(steps: list[str], info: dict[str, str]) -> None:
+    """Move closing 'Serves 6.' and credit lines, in either order, from the steps to info."""
+    for _ in range(2):
+        before = len(steps), steps[-1] if steps else ""
+        _pull_trailing_credit(steps, info)
+        _pull_servings(steps, info)
+        if (len(steps), steps[-1] if steps else "") == before:
+            break
+
+
+def _is_cookbook_prose(text: str) -> bool:
+    core = _strip_parentheticals(text).strip()
+    words = core.split()
+    if starts_with_amount(core):
+        return len(words) > 10 or (len(words) > 4 and _TERMINAL_RE.search(core) is not None)
+    return len(words) > 6 or _TERMINAL_RE.search(core) is not None
+
+
+def _is_cookbook_amount_line(text: str) -> bool:
+    return starts_with_amount(text) and not _is_cookbook_prose(text)
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" \t"))
+
+
+def _parse_cookbook_page(
+    lines: list[str],
+    filename: str,
+    *,
+    meta_info: dict[str, str] | None = None,
+    meta_notes: list[str] | None = None,
+    source_note: str | None = None,
+    force_filename_title: bool = False,
+) -> ParseResult | None:
+    """Parse a headingless community-cookbook page, or return None."""
+    if any("\t" in ln or ln.strip().startswith("|") for ln in lines):
+        return None
+    pos = _card_first_and_body_start(lines, force_filename_title=force_filename_title)
+    if pos is None:
+        return None
+    first_idx, body_start = pos
+
+    contributor: str | None = None
+    if body_start == first_idx:
+        title = _title_from_filename(filename)
+    else:
+        raw_title, contributor = _split_title_and_contributor(lines[first_idx])
+        title = _title_case_all_caps(raw_title) if _is_all_caps(raw_title) else raw_title
+
+    body = [(idx, lines[idx]) for idx in range(body_start, len(lines)) if lines[idx].strip()]
+    amount_positions = [
+        pos_ for pos_, (_, ln) in enumerate(body) if _is_cookbook_amount_line(ln.strip())
+    ]
+    if len(amount_positions) < 3:
+        return None
+    first_amt, last_amt = amount_positions[0], amount_positions[-1]
+
+    # A byline closing the page ("... serve. Serves 6." then "Ann Lee").
+    if body and contributor is None and len(body) - 1 > last_amt:
+        trailing = _match_byline(body[-1][1]) or _match_trailing_credit(body[-1][1])
+        if trailing is not None:
+            contributor = trailing
+            body = body[:-1]
+
+    story_lines: list[str] = []
+    for _, ln in body[:first_amt]:
+        byline = _match_byline(ln) if contributor is None else None
+        if byline is not None:
+            contributor = byline
+        else:
+            story_lines.append(ln.strip())
+
+    # Ingredient region: first..last amount line, plus short plain lines right after.
+    end = last_amt + 1
+    while end < len(body) and not _is_cookbook_prose(body[end][1].strip()):
+        end += 1
+    region = body[first_amt:end]
+    if any(_is_cookbook_prose(ln.strip()) for _, ln in region):
+        return None
+
+    base_indent = _indent(region[0][1])
+    joined: list[str] = []
+    for _, ln in region:
+        text = " ".join(ln.split())
+        if joined and not starts_with_amount(text):
+            prev = joined[-1]
+            if (
+                prev.endswith((",", ":"))
+                or prev.split()[-1].lower() in {"and", "or", "each"}
+                or _indent(ln) > base_indent
+                or text[0].islower()
+            ):
+                joined[-1] = f"{prev} {text}"
+                continue
+        joined.append(text)
+
+    ingredients: list[Ingredient] = []
+    for text in joined:
+        for piece in split_embedded_ingredients(text):
+            try:
+                ingredients.append(parse_ingredient_line(piece))
+            except ValueError:
+                continue
+
+    # Instructions: a step ends at a blank line or at a line closing a sentence.
+    steps: list[str] = []
+    current: list[str] = []
+    instr_start = body[end][0] if end < len(body) else len(lines)
+    instr_stop = body[-1][0] + 1 if body else len(lines)
+    for ln in lines[instr_start:instr_stop]:
+        text = " ".join(ln.split())
+        if text:
+            current.append(text)
+        if current and (not text or _TERMINAL_RE.search(text)):
+            steps.append(" ".join(current))
+            current = []
+    if current:
+        steps.append(" ".join(current))
+    if not ingredients or not steps:
+        return None
+    if any(_is_cookbook_amount_line(s) for s in steps):
+        return None
+
+    notes_lines: list[str] = []
+    for pos_ in range(1, len(steps)):
+        if _COMMENTARY_LEAD_RE.match(steps[pos_]):
+            notes_lines = [" ".join(steps[pos_:])]
+            steps = steps[:pos_]
+            break
+
+    info = dict(meta_info) if meta_info else {}
+    _pull_servings(steps, info)
+    if contributor:
+        info.setdefault("Shared by", contributor)
+    story_lines = _move_story_source_to_info(story_lines, info)
+
+    combined_notes: list[str] = list(meta_notes or [])
+    if notes_lines:
+        if combined_notes:
+            combined_notes.append("")
+        combined_notes.extend(notes_lines)
+
+    steps, step_groups = group_method_instructions(steps, {})
+
+    recipe = Recipe(
+        title=title,
+        recipe_id="",
+        info=info,
+        ingredients=ingredients,
+        instructions=steps,
+        story=_clean_free_text(story_lines),
+        picture=None,
+        notes=_clean_free_text(combined_notes),
+        source_note=source_note,
+        ingredient_groups={},
+        instruction_groups=step_groups,
     )
     return ParseResult(recipe=recipe, missing=[])
 
@@ -2402,6 +2731,229 @@ def _split_trailing_instructions(body: list[str]) -> tuple[list[str], list[str]]
     return body, []
 
 
+# --- Sectioned documents: stray ingredients, intro notes, shared subheadings --
+
+# Words that open a step, never an ingredient line ("Season with salt and pepper").
+_IMPERATIVE_VERBS: frozenset[str] = frozenset(
+    {
+        "add", "allow", "arrange", "bake", "baste", "beat", "begin", "blanch",
+        "blend", "boil", "braise", "bring", "broil", "brown", "brush", "chill",
+        "chop", "coat", "combine", "continue", "cook", "cool", "cover", "crank",
+        "cream", "crush", "cut", "dice", "discard", "dissolve", "divide", "drain",
+        "drizzle", "dry", "fill", "finally", "first", "flip", "fold", "freeze",
+        "fry", "garnish", "grate", "grease", "grill", "heat", "keep", "knead",
+        "layer", "let", "line", "make", "marinate", "mash", "measure", "melt",
+        "mince", "mix", "next", "pat", "peel", "place", "pour", "preheat",
+        "prepare", "process", "puree", "purée", "put", "reduce", "refrigerate",
+        "remove", "repeat", "reserve", "return", "rinse", "roast", "roll", "rub",
+        "saute", "sauté", "scoop", "sear", "season", "serve", "set", "shake",
+        "simmer", "slice", "soak", "spoon", "spread", "sprinkle", "squeeze",
+        "start", "steam", "stir", "store", "strain", "stuff", "take", "then",
+        "toast", "top", "toss", "transfer", "trim", "turn", "use", "warm",
+        "wash", "whisk", "wrap",
+    }
+)
+# Second words that make an amount-led line a time, yield or anecdote, not food.
+_NOT_FOOD_AFTER_AMOUNT: frozenset[str] = frozenset(
+    {
+        "minute", "minutes", "min", "mins", "hour", "hours", "hr", "hrs",
+        "second", "seconds", "day", "days", "week", "weeks", "year", "years",
+        "serving", "servings", "people", "persons", "portions", "times", "more",
+    }
+)
+_FIRST_PERSON_RE = re.compile(r"\b(?:i|i'm|i've|my|me|we|our|us|you|your)\b", re.IGNORECASE)
+_SEASONING_RE = re.compile(
+    r"\bsalt\b.*\bpepper\b|\bpepper\b.*\bsalt\b|\bto taste\b|\bas needed\b",
+    re.IGNORECASE,
+)
+_INTRO_NOTE_RE = re.compile(
+    r"^(?:(?:this|it)\s+is\s+|this'?s\s+|here\s+is\s+|it'?s\s+)?"
+    r"(?:my|our)\s+(?:own\s+)?(?:variation|version|take|twist|riff|adaptation|spin)"
+    r"\s+(?:of|on)\b"
+    r"|^(?:this\s+(?:recipe\s+)?(?:is\s+|was\s+)?)?adapted\s+from\b"
+    r"|^i\s+adapted\s+(?:this|it)\b",
+    re.IGNORECASE,
+)
+
+
+def _first_word(text: str) -> str:
+    words = text.split()
+    return words[0].strip(".,;:!?\"'()").casefold() if words else ""
+
+
+def _amount_led_food(text: str) -> Ingredient | None:
+    """Parse an amount-led line as an ingredient unless it reads as a time, yield or sentence."""
+    if not starts_with_amount(text) or _STEP_NUM_RE.match(text):
+        return None
+    core = _strip_parentheticals(text).strip().rstrip(".").rstrip()
+    if not core or core[-1] in "!?:" or _INTERNAL_SENTENCE_BREAK_RE.search(core):
+        return None
+    if _FIRST_PERSON_RE.search(core):
+        return None
+    collapsed = " ".join(core.split())
+    amt = _AMOUNT_RE.match(collapsed)
+    if amt is None:
+        return None
+    if _first_word(collapsed[amt.end() :]) in _NOT_FOOD_AFTER_AMOUNT:
+        return None
+    try:
+        ing = parse_ingredient_line(text)
+    except ValueError:
+        return None
+    return ing if ing.name else None
+
+
+def _preamble_ingredient(line: str) -> Ingredient | None:
+    """An amount-led line sitting above the first heading, read as an ingredient."""
+    if "\t" in line:
+        return None
+    text = _CARD_ING_MARKER_RE.sub("", line.strip(), count=1).strip()
+    text = _clean(text)
+    if not text or len(text.split()) > 20:
+        return None
+    ing = _amount_led_food(text)
+    if ing is None:
+        return None
+    # Without a unit, only a short list-shaped line counts ("3 Roma tomatoes").
+    if ing.unit is None and _is_sentence_like(text):
+        return None
+    return ing
+
+
+def _is_intro_note(line: str) -> bool:
+    """A one-sentence intro that only says what the recipe is ('This is my version of X')."""
+    text = _clean(line.strip())
+    if not text or len(text.split()) > 20:
+        return False
+    if _INTERNAL_SENTENCE_BREAK_RE.search(text.rstrip(".!?")):
+        return False
+    return _INTRO_NOTE_RE.match(text) is not None
+
+
+def _instruction_line_as_ingredient(text: str) -> Ingredient | None:
+    """A step-position line that is really an ingredient (amount + food, or seasoning)."""
+    text = _clean(text.strip())
+    if not text or len(text.split()) > 14:
+        return None
+    if _first_word(text) in _IMPERATIVE_VERBS:
+        return None
+    if _INTERNAL_SENTENCE_BREAK_RE.search(text.rstrip(".!?")):
+        return None
+    if starts_with_amount(text):
+        return _amount_led_food(text)
+    if _SEASONING_RE.search(text) and len(text.split()) <= 10 and text[-1] not in "!?":
+        try:
+            return parse_ingredient_line(text.rstrip("."))
+        except ValueError:
+            return None
+    return None
+
+
+def _plain_subheading_key(line: str) -> str | None:
+    """Key of a plain short line that could be a subsection name ('Mojo', 'For the Sauce')."""
+    stripped = line.strip()
+    if not stripped or "\t" in stripped or stripped.startswith(("|", "#", "**", "__")):
+        return None
+    if _CARD_ING_MARKER_RE.match(stripped) or _STEP_MARKER_RE.match(stripped):
+        return None
+    text = stripped.rstrip(":").strip()
+    if not text or not text[0].isalpha() or _HAS_DIGIT_RE.search(text):
+        return None
+    if text[-1] in ".!?,;" or len(text.split()) > 4:
+        return None
+    if _classify_heading_detail(line) is not None:
+        return None
+    return text.casefold()
+
+
+def _mark_shared_subheadings(
+    sections: list[tuple[str, str | None, list[str]]],
+) -> list[tuple[str, str | None, list[str]]]:
+    """Bold a plain line that names a subsection in both the ingredients and the instructions."""
+    ing_keys: set[str] = set()
+    instr_keys: set[str] = set()
+    for kind, _label, body in sections:
+        target = ing_keys if kind == "ingredients" else instr_keys if kind == "instructions" else None
+        if target is None:
+            continue
+        for line in body:
+            key = _plain_subheading_key(line)
+            if key is not None:
+                target.add(key)
+    shared = ing_keys & instr_keys
+    if not shared:
+        return sections
+    out: list[tuple[str, str | None, list[str]]] = []
+    for kind, label, body in sections:
+        if kind in ("ingredients", "instructions"):
+            body = [
+                f"**{ln.strip().rstrip(':').strip()}**"
+                if _plain_subheading_key(ln) in shared
+                else ln
+                for ln in body
+            ]
+        out.append((kind, label, body))
+    return out
+
+
+def _group_spans(groups: dict[int, str], total: int) -> list[tuple[int, int, str]]:
+    starts = sorted(groups)
+    return [
+        (s, starts[n + 1] if n + 1 < len(starts) else total, groups[s])
+        for n, s in enumerate(starts)
+    ]
+
+
+def _move_instruction_ingredients(
+    ingredients: list[Ingredient],
+    ingredient_groups: dict[int, str],
+    instructions: list[str],
+    instruction_groups: dict[int, str],
+) -> tuple[dict[int, str], dict[int, str]]:
+    """Move ingredient-shaped lines opening an instructions subsection into its ingredient group.
+
+    Applies only when the instructions subsection shares its name with an ingredient group,
+    and only to the lines before the first real step; the subsection must keep a step.
+    """
+    handled: set[str] = set()
+    while True:
+        moved_any = False
+        ing_spans = {
+            label.casefold(): (start, end)
+            for start, end, label in _group_spans(ingredient_groups, len(ingredients))
+        }
+        for start, end, label in _group_spans(instruction_groups, len(instructions)):
+            key = label.casefold()
+            if key in handled or key not in ing_spans:
+                continue
+            handled.add(key)
+            found: list[Ingredient] = []
+            idx = start
+            while idx < end:
+                ing = _instruction_line_as_ingredient(instructions[idx])
+                if ing is None:
+                    break
+                found.append(ing)
+                idx += 1
+            if not found or idx >= end:
+                continue
+            count = len(found)
+            del instructions[start:idx]
+            instruction_groups = {
+                (i - count if i > start else i): g for i, g in instruction_groups.items()
+            }
+            insert_at = ing_spans[key][1]
+            ingredients[insert_at:insert_at] = found
+            ingredient_groups = {
+                (i + count if i >= insert_at else i): g
+                for i, g in ingredient_groups.items()
+            }
+            moved_any = True
+            break
+        if not moved_any:
+            return ingredient_groups, instruction_groups
+
+
 def parse_raw(text: str, filename: str) -> ParseResult:
     """Parse raw converted recipe text into a Recipe or report missing required sections."""
     raw_lines = [ln.replace("\xa0", " ") for ln in text.splitlines()]
@@ -2427,6 +2979,16 @@ def parse_raw(text: str, filename: str) -> ParseResult:
         )
         if card_result is not None:
             return card_result
+        page_result = _parse_cookbook_page(
+            lines,
+            filename,
+            meta_info=meta_info,
+            meta_notes=meta_notes,
+            source_note=source_note,
+            force_filename_title=first_was_metadata,
+        )
+        if page_result is not None:
+            return page_result
 
     title, remaining_preamble = _extract_title(
         preamble, filename, force_filename_title=first_was_metadata
@@ -2467,8 +3029,14 @@ def parse_raw(text: str, filename: str) -> ParseResult:
         for line in remaining_preamble:
             if not has_ingredients_heading and line.strip().startswith("|"):
                 ingredients.extend(_parse_ingredient_table_row(line.strip()))
+                continue
+            pre_ing = _preamble_ingredient(line) if has_ingredients_heading else None
+            if pre_ing is not None:
+                ingredients.append(pre_ing)
             else:
                 story_lines.append(line)
+
+    sections = _mark_shared_subheadings(sections)
 
     for kind, heading_label, body in sections:
         if kind == "ingredients":
@@ -2500,14 +3068,31 @@ def parse_raw(text: str, filename: str) -> ParseResult:
     if missing:
         return ParseResult(recipe=None, missing=missing)
 
+    ingredient_groups, instruction_groups = _move_instruction_ingredients(
+        ingredients, ingredient_groups, instructions, instruction_groups
+    )
+
+    intro_notes = [ln for ln in story_lines if _is_intro_note(ln)]
+    if intro_notes:
+        story_lines = [ln for ln in story_lines if not _is_intro_note(ln)]
+
     combined_notes: list[str] = []
     if meta_notes:
         combined_notes.extend(meta_notes)
+    if intro_notes:
+        if combined_notes:
+            combined_notes.append("")
+        combined_notes.extend(ln.strip() for ln in intro_notes)
     if notes_lines:
         if combined_notes:
             combined_notes.append("")
         combined_notes.extend(notes_lines)
 
+    _pull_trailing_meta(instructions, meta_info)
+    instruction_groups = {i: g for i, g in instruction_groups.items() if i < len(instructions)}
+    instructions, instruction_groups = group_method_instructions(
+        instructions, instruction_groups
+    )
     story_lines = _move_story_source_to_info(story_lines, meta_info)
 
     recipe = Recipe(

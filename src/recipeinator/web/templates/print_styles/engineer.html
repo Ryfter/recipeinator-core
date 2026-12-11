@@ -1,0 +1,131 @@
+{% extends "print_styles/_base.html" %}
+{% block sheet_content %}
+<main class="recipe-sheet sheet-engineer" data-layout="engineer">
+  <header class="eng-title-block">
+    <div class="eng-title-top">
+      <div>
+        <div class="eng-doc-label">RECIPE SPECIFICATION SHEET</div>
+        <h1 class="eng-title">{{ recipe.title }}</h1>
+      </div>
+      <div class="eng-doc-label">ID: {{ recipe.recipe_id }}</div>
+    </div>
+    <div class="eng-meta-grid">
+      <div class="eng-meta-cell">
+        <span class="eng-meta-key">Recipe ID</span>
+        <span class="eng-meta-val">{{ recipe.recipe_id }}</span>
+      </div>
+      <div class="eng-meta-cell">
+        <span class="eng-meta-key">Revision / Date</span>
+        <span class="eng-meta-val">{{ engineer_revision }}</span>
+      </div>
+      <div class="eng-meta-cell">
+        <span class="eng-meta-key">Yield</span>
+        <span class="eng-meta-val">{{ recipe.info.get('Servings') or '—' }}</span>
+      </div>
+      <div class="eng-meta-cell">
+        <span class="eng-meta-key">Total Time</span>
+        <span class="eng-meta-val">{{ recipe.info.get('Total time') or recipe.info.get('Cook time') or '—' }}</span>
+      </div>
+    </div>
+  </header>
+
+  {% if is_scaled %}
+  <p class="scale-note">SCALE FACTOR: ×{{ factor_display }} (step times, temperatures, and pan sizes not scaled)</p>
+  {% endif %}
+
+  {% if print_picture_url %}
+  <img class="print-picture" src="{{ print_picture_url }}" alt="{{ recipe.title }}">
+  {% endif %}
+
+  <section class="keep-together">
+    <h2 class="eng-section-heading">CRITICAL PARAMETERS</h2>
+    <div class="eng-params-box param-box">
+      {% if critical_parameters %}
+      <div class="eng-params-grid">
+        {% for param in critical_parameters %}
+        <div class="eng-param-item">
+          <span class="eng-param-kind">{{ param.kind }}</span>
+          <span class="eng-param-val">{{ param.value }}</span>
+          <span class="eng-param-ref">{{ param.step_ref }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="eng-param-ref">No explicit temperatures or durations detected in procedure steps.</div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section>
+    <h2 class="eng-section-heading">BILL OF MATERIALS</h2>
+    <table class="eng-bom-table">
+      <thead>
+        <tr>
+          <th class="item-no">Item No.</th>
+          <th>Description</th>
+          <th class="mono-num">Qty</th>
+          <th>Unit</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for section in bom_sections %}
+          {% if section.label is not none %}
+          <tr class="eng-bom-group-row">
+            <td colspan="5">{{ section.group_code }} — {{ section.label }}</td>
+          </tr>
+          {% endif %}
+          {% for row in section.rows %}
+          <tr data-item-no="{{ row.item_no }}" data-name="{{ row.description }}">
+            <td class="item-no">{{ row.item_no }}</td>
+            <td>{{ row.description }}</td>
+            <td class="mono-num">
+              {%- if is_scaled and row.approximate -%}
+                ≈ {{ row.qty }}
+              {%- elif is_scaled and row.scale_status == 'unscalable' -%}
+                {{ row.qty }} <span class="not-scaled-marker">(not scaled)</span>
+              {%- else -%}
+                {{ row.qty }}
+              {%- endif -%}
+            </td>
+            <td>{{ row.unit }}</td>
+            <td>{{ row.notes }}</td>
+          </tr>
+          {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if units_converted %}<p class="scale-note">Units converted for display; stored specification unchanged.</p>{% endif %}
+  </section>
+
+  <section>
+    <h2 class="eng-section-heading">PROCEDURE</h2>
+    {% for section in procedure_sections %}
+      {% if section.label is not none %}
+      <h3 class="eng-proc-group">{{ section.section_no }}. {{ section.label }}</h3>
+      {% endif %}
+      <ol class="eng-proc-list">
+        {% for step in section.steps %}
+        <li class="eng-proc-step" data-step-id="{{ step.step_id }}">
+          <span class="eng-step-id">{{ step.step_id }}</span>
+          <span>{{ step.text }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+    {% endfor %}
+  </section>
+
+  <section class="eng-notes-box notes-box">
+    <h2 class="eng-notes-header">NOTES / REVISION LOG</h2>
+    {% if recipe.notes %}
+    <div class="prose-block">{{ recipe.notes }}</div>
+    {% endif %}
+    {% if recipe.source_note %}
+    <div class="prose-block">Source: {{ recipe.source_note }}</div>
+    {% endif %}
+    {% if not recipe.notes and not recipe.source_note %}
+    <div>Rev {{ engineer_revision }} — Initial specification.</div>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

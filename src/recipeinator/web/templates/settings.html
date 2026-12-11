@@ -31,6 +31,49 @@
   </form>
 </section>
 
+<section id="this-device-settings">
+  <h2>This device</h2>
+  <p>Name this phone or computer once so pantry scans record which device logged them. Detected browser: <strong>{{ device_summary }}</strong>.</p>
+  <form class="scale-form" id="this-device-form" method="post" action="/settings/device">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      Device name
+      <input type="text" id="device-label-input" name="device_label" value="{{ device_label }}" maxlength="60" placeholder="e.g. Kitchen phone">
+    </label>
+    <button type="submit">Save device name</button>
+    <button type="submit" name="clear" value="1" class="btn-secondary" id="clear-device-label-button">Clear</button>
+  </form>
+  <script>
+    (function () {
+      var KEY = "recipeinator_device_label";
+      var input = document.getElementById("device-label-input");
+      var form = document.getElementById("this-device-form");
+      var clearBtn = document.getElementById("clear-device-label-button");
+      if (!input || !form) return;
+      try {
+        if (!input.value) {
+          var saved = localStorage.getItem(KEY) || "";
+          if (saved) input.value = saved;
+        } else {
+          localStorage.setItem(KEY, input.value);
+        }
+        if (clearBtn) {
+          clearBtn.addEventListener("click", function () {
+            try { localStorage.removeItem(KEY); } catch (e) {}
+          });
+        }
+        form.addEventListener("submit", function () {
+          try {
+            var val = input.value.trim();
+            if (val) localStorage.setItem(KEY, val);
+            else localStorage.removeItem(KEY);
+          } catch (e) {}
+        });
+      } catch (e) {}
+    })();
+  </script>
+</section>
+
 <section id="rating-style-settings">
   <h2>Rating style</h2>
   <p>Choose thumbs or stars for recipe ratings.</p>
@@ -53,10 +96,70 @@
   </form>
 </section>
 
+<section id="recipe-page-settings">
+  <h2>On the recipe page</h2>
+  <p>Tick what shows on the main recipe page. Everything else stays in Recipe info, which always lists every detail. Cook's notes added with Add a note always show.</p>
+  <form id="recipe-page-form" method="post" action="/settings/recipe-page">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <fieldset class="recipe-page-fields">
+      <legend>Show on the recipe page</legend>
+      <div class="recipe-page-options">
+        {% for item in page_field_items %}
+        <label><input type="checkbox" name="field" value="{{ item }}"{% if item in page_fields_chosen %} checked{% endif %}> {{ item }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <button type="submit">Save recipe page</button>
+  </form>
+</section>
+
+<section id="printing-settings">
+  <h2>Printing</h2>
+  <p>Choose the default visual style and paper size used when printing or downloading PDF/PNG exports.</p>
+  <form id="printing-settings-form" method="post" action="/settings/printing">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      Default print style
+      <select name="default_print_style">
+        {% for opt in print_styles %}
+        <option value="{{ opt.name }}"{% if opt.name == default_print_style %} selected{% endif %}>{{ opt.label }} — {{ opt.description }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      Default paper size
+      <select name="default_print_paper">
+        {% for key, label in paper_sizes %}
+        <option value="{{ key }}"{% if key == default_print_paper %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Save printing defaults</button>
+  </form>
+</section>
+
+<section id="cooking-method-settings">
+  <h2>Cooking methods</h2>
+  <p>Add tags like Grill, Smoker or Pressure cooker to recipes whose title, steps or ingredients mention them. You see what would be added first; nothing is removed.</p>
+  <p><a class="btn btn-secondary" href="/settings/cooking-methods">Tag cooking methods on my recipes</a></p>
+</section>
+
+<section id="measurements-settings">
+  <h2>Tidy measurements</h2>
+  <p>Remove leading bullets from ingredient names, turn unicode fractions into ASCII, and standardise unit spellings. You see every change first and choose which recipes to update; instructions are never touched.</p>
+  <p><a class="btn btn-secondary" href="/settings/measurements">Tidy measurements on my recipes</a></p>
+</section>
+
 <section id="ai-settings">
   <h2>AI models</h2>
   <p><a href="/settings/ai">Add a local model or an API key</a></p>
   <p><a href="/activity">What agents changed</a></p>
+</section>
+
+<section id="prices-settings">
+  <h2>Prices</h2>
+  <p>Configure Fred Meyer live price lookup (Kroger Developer API) and choose your local store.</p>
+  <p><a class="btn btn-secondary" href="/settings/prices">Fred Meyer &amp; price settings</a></p>
 </section>
 
 <section id="backup-settings">
@@ -80,6 +183,7 @@
     {% else %}
     <li>Recipe count: unknown</li>
     {% endif %}
+    <li id="example-count">Corrected examples saved: {{ example_count or 0 }}</li>
   </ul>
 </section>
 

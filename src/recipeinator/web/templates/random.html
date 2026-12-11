@@ -1,29 +1,31 @@
 {% extends "base.html" %}
-{% block title %}Random pick — Recipeinator{% endblock %}
+{% block title %}Pick one for me — Recipeinator{% endblock %}
 {% block content %}
-<h1>Random pick</h1>
+<h1>Pick one for me</h1>
+<p class="muted">Choose where to pick from and, if you like, what you have on hand. Then press the button.</p>
 
-<form method="get" action="/suggest/random">
-  <fieldset>
-    <legend>Pool</legend>
-    <label><input type="radio" name="pool" value="any" {% if pool == "any" %}checked{% endif %}> Anything</label>
-    <label><input type="radio" name="pool" value="never" {% if pool == "never" %}checked{% endif %}> Never made</label>
-    <label><input type="radio" name="pool" value="made" {% if pool == "made" %}checked{% endif %}> Made before</label>
-    <label><input type="radio" name="pool" value="top" {% if pool == "top" %}checked{% endif %}> 4 stars and up</label>
+<form method="get" action="/suggest/random" class="pick-form">
+  <fieldset class="pick-group">
+    <legend>Choose from</legend>
+    <div class="pick-options">
+      <label><input type="radio" name="pool" value="any" {% if pool == "any" %}checked{% endif %}> Anything</label>
+      <label><input type="radio" name="pool" value="never" {% if pool == "never" %}checked{% endif %}> Never made</label>
+      <label><input type="radio" name="pool" value="made" {% if pool == "made" %}checked{% endif %}> Made before</label>
+      <label><input type="radio" name="pool" value="top" {% if pool == "top" %}checked{% endif %}> 4 stars and up</label>
+    </div>
   </fieldset>
 
-  <p>
-    <label for="have">Ingredients, separated by commas, e.g. chicken, rice</label>
-    <input type="text" name="have" id="have" placeholder="Ingredients, separated by commas, e.g. chicken, rice" value="{{ have }}">
-  </p>
-
-  <fieldset>
-    <legend>Ingredients</legend>
-    <label><input type="radio" name="match" value="all" {% if match == "all" %}checked{% endif %}> Must use all</label>
-    <label><input type="radio" name="match" value="any" {% if match == "any" %}checked{% endif %}> Any of them</label>
+  <fieldset class="pick-group">
+    <legend>Using what you have</legend>
+    <label for="have" class="muted">Ingredients, separated by commas (leave empty to skip)</label>
+    <input type="text" name="have" id="have" placeholder="chicken, rice" value="{{ have }}">
+    <div class="pick-options">
+      <label><input type="radio" name="match" value="all" {% if match == "all" %}checked{% endif %}> Must use all of them</label>
+      <label><input type="radio" name="match" value="any" {% if match == "any" %}checked{% endif %}> Any of them</label>
+    </div>
   </fieldset>
 
-  <button type="submit">Pick</button>
+  <div class="pick-actions"><button type="submit" class="pick-button">Pick one</button></div>
 </form>
 
 {% if not submitted %}

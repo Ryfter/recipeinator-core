@@ -1175,6 +1175,7 @@ def read_zip(
                             continue
                         item_pictures.append((pic_entry, cleaned_bytes))
 
+            recipe.info.setdefault("Capture type", "Zip import")
             items.append(
                 ImportItem(
                     entry=name,

@@ -8,11 +8,11 @@
   <link rel="icon" type="image/png" href="/static/icon-192.png">
   <meta name="theme-color" content="#1d5d8f">
   <title>{% block title %}Recipeinator{% endblock %}</title>
-  <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/theme.css">
+  <link rel="stylesheet" href="/static/app.css?v={{ static_version }}">
+  <link rel="stylesheet" href="/static/theme.css?v={{ static_version }}">
   <script src="/static/htmx.min.js"></script>
-  <script src="/static/busy.js"></script>
-  <script src="/static/theme.js" defer></script>
+  <script src="/static/busy.js?v={{ static_version }}"></script>
+  <script src="/static/theme.js?v={{ static_version }}" defer></script>
 </head>
 <body{% block body_class %}{% endblock %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'>
   <div class="page">

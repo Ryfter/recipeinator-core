@@ -1,0 +1,47 @@
+{% extends "print_styles/_base.html" %}
+{% block sheet_content %}
+<main class="recipe-sheet sheet-shopping-slip" data-layout="shopping-slip">
+  <header class="slip-header">
+    <p class="slip-kicker">SHOPPING SLIP</p>
+    <h1 class="slip-title">{{ recipe.title }}</h1>
+    <div class="slip-meta">
+      {% if recipe.info.get('Servings') %}Yield: {{ recipe.info.get('Servings') }}{% endif %}
+      {% if is_scaled %}{% if recipe.info.get('Servings') %} · {% endif %}Scaled ×{{ factor_display }}{% endif %}
+    </div>
+  </header>
+
+  <section>
+    {% for label, group_items in ingredient_sections %}
+      {% if label is not none %}
+      <h2 class="slip-group-title">{{ label }}</h2>
+      {% endif %}
+      <ul class="slip-list">
+        {% for ing in group_items %}
+        <li class="slip-item" data-name="{{ ing.name }}" data-amount="{{ ing.amount or '' }}">
+          <span class="slip-checkbox" aria-hidden="true"></span>
+          <span>
+            {% if ing.amount or ing.unit %}
+            <span class="slip-qty">
+              {%- if is_scaled and ing.approximate -%}≈ {{ ing.amount }}{%- else -%}{{ ing.amount or '' }}{%- endif -%}
+              {%- if ing.unit %} {{ ing.unit }}{% endif -%}
+            </span>
+            {% endif %}
+            {{ ing.name }}
+            {% if ing.preparation %}<span class="slip-prep">({{ ing.preparation }})</span>{% endif %}
+            {% if is_scaled and ing.scale_status == 'unscalable' %}<span class="not-scaled-marker">(not scaled)</span>{% endif %}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+    {% if units_converted %}<p class="scale-note">Converted for display; saved recipe unchanged.</p>{% endif %}
+  </section>
+
+  <section class="slip-extras">
+    <p class="slip-kicker">EXTRA ITEMS</p>
+    <div class="slip-extra-line"></div>
+    <div class="slip-extra-line"></div>
+    <div class="slip-extra-line"></div>
+  </section>
+</main>
+{% endblock %}

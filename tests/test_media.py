@@ -896,7 +896,8 @@ def test_web_pictures_story_print_export_import_and_security(tmp_path: Path) -> 
     assert r_story.status_code == 303
     assert r_story.headers["location"] == "/recipes/sunday-buns?menu=story-edit"
     page_story = client.get("/recipes/sunday-buns")
-    assert 'id="story"' in page_story.text
+    # Story sits in the Recipe info panel by default (Settings > On the recipe page)
+    assert 'class="info-moved-story"' in page_story.text
     assert "&lt;script&gt;x&lt;/script&gt;" in page_story.text
     assert "<script>x</script>" not in page_story.text
 

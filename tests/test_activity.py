@@ -6,8 +6,8 @@ from recipeinator.store import SCHEMA_VERSION, open_store
 from recipeinator.web import create_app
 
 
-def test_schema_version_is_11():
-    assert SCHEMA_VERSION == 11
+def test_schema_has_the_activity_migration():
+    assert SCHEMA_VERSION >= 11
 
 
 def test_write_op_is_logged_with_actor(tmp_path):

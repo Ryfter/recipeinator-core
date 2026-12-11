@@ -347,6 +347,32 @@ def register_capture_routes(app: Any, templates: Any, *, db_path: Path | str, pr
     def capture_page(request: Request) -> Any:
         return _render(request, mode="form")
 
+    @app.post("/purchases/capture/text", response_class=HTMLResponse)
+    async def capture_text_submit(request: Request) -> Any:
+        form = await request.form()
+        raw_text = _text(form, "receipt_text", "text", "lines")
+        store_override = _text(form, "store", "store_name")
+        date_override = _text(form, "bought_on", "date", "purchase_date")
+        if not raw_text:
+            return _render(
+                request,
+                mode="form",
+                status_code=400,
+                error="Paste receipt text before parsing.",
+                store=store_override,
+                bought_on=date_override,
+            )
+        reading = receipts.parse_receipt_text(raw_text, today=date.today())
+        rows = [_line_row(line) for line in reading.lines]
+        return _render(
+            request,
+            mode="review",
+            rows=rows,
+            notes=reading.notes,
+            store=store_override or reading.store,
+            bought_on=reading.bought_on or date_override or date.today().isoformat(),
+        )
+
     @app.post("/purchases/capture", response_class=HTMLResponse)
     async def capture_submit(request: Request) -> Any:
         form = await request.form()
@@ -476,9 +502,11 @@ def register_capture_routes(app: Any, templates: Any, *, db_path: Path | str, pr
             indices = {0}
         elif not indices and rows_n is not None:
             indices = set(range(min(max(rows_n, 0), 500)))  # a receipt never has more lines
-        has_keep = any(key == "keep" or key.startswith("keep-") or key.startswith("keep_") for key in keys)
+        review_submit = _is_one(_text(form, "review_submit"))
+        has_keep = review_submit or any(key == "keep" or key.startswith("keep-") or key.startswith("keep_") for key in keys)
         invalid_rows: list[dict[str, str]] = []
         errors: list[str] = []
+        saved_any = False
         with open_store(db_path) as store_conn:
             conn = store_conn._conn
             for index in sorted(indices):
@@ -490,10 +518,16 @@ def register_capture_routes(app: Any, templates: Any, *, db_path: Path | str, pr
                 row = {"item": _field(form, "item", index), "price": _field(form, "price", index), "quantity": _field(form, "quantity", index) or "1", "size_amount": _field(form, "size_amount", index), "size_unit": _field(form, "size_unit", index), "upc": _field(form, "upc", index)}
                 try:
                     add_purchase(conn, item=row["item"], price=row["price"], bought_on=bought_value, store=store_value, quantity=row["quantity"], size_amount=row["size_amount"] or None, size_unit=row["size_unit"], upc=row["upc"], note="")
+                    saved_any = True
                 except Exception as exc:
                     reason = str(exc) or exc.__class__.__name__
                     errors.append(f"{row['item']}: {reason}" if row["item"] else reason)
                     invalid_rows.append(row)
+            if saved_any and store_value:
+                try:
+                    store_conn.set_setting("last_purchase_store", store_value)
+                except Exception:
+                    pass
         if errors:
             return _render(request, mode="review", status_code=200, rows=invalid_rows, errors=errors, store=store_value, bought_on=bought_value)
         return RedirectResponse(url="/purchases", status_code=303)

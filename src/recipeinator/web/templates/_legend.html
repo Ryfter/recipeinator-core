@@ -1,0 +1,19 @@
+{% from "_icons.html" import icon -%}
+<details class="method-legend" data-method-legend open>
+  <summary class="method-legend-summary">Cooking methods</summary>
+  <div class="method-legend-list" role="list">
+    {% for item in legend_methods %}
+    <a class="legend-item{% if item.active %} is-active{% endif %}"
+       href="{{ item.href }}"
+       data-method-name="{{ item.name }}"
+       role="listitem"{% if item.active %} aria-current="true"{% endif %}>{{ icon(item.name) }}<span>{{ item.name }}</span></a>
+    {% endfor %}
+    {% if legend_has_hidden %}
+      {% if legend_show_all %}
+      <a class="legend-toggle" href="{{ legend_toggle_url }}">Show used</a>
+      {% else %}
+      <a class="legend-toggle" href="{{ legend_toggle_url }}">Show all</a>
+      {% endif %}
+    {% endif %}
+  </div>
+</details>

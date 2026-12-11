@@ -934,6 +934,55 @@ def test_purchases_csv_route(client_and_db) -> None:  # type: ignore[no-untyped-
     assert '"Milk, whole"' in response.text
     assert "3.49" in response.text
     assert '"weekly, shop"' in response.text
+    assert "charset=utf-8" in response.headers["content-type"].lower()
+
+
+def test_purchases_csv_escapes_formula_prefixes(client_and_db) -> None:  # type: ignore[no-untyped-def]
+    import csv
+    import io
+
+    client, db_path = client_and_db
+    _add(
+        db_path,
+        item="=HYPERLINK(\"https://example.com\",\"deal\")",
+        store="+Store",
+        price="4.50",
+        bought_on="2024-02-01",
+        quantity=1,
+        size_amount=12,
+        size_unit="oz",
+        upc="012345678",
+        note="  =CMD|' /C calc'!A0",
+    )
+    _add(
+        db_path,
+        item="-Discount Beans",
+        store="@Market",
+        price="2.00",
+        bought_on="2024-02-02",
+        note="\t=SUM(A1:A2)",
+    )
+
+    response = client.get("/purchases.csv")
+    assert response.status_code == 200
+    assert response.headers["content-type"].lower() == "text/csv; charset=utf-8"
+    rows = list(csv.reader(io.StringIO(response.text)))
+    assert rows[0] == ["date", "item", "store", "price", "quantity", "size", "unit", "upc", "note"]
+    by_date = {row[0]: row for row in rows[1:]}
+    r1 = by_date["2024-02-01"]
+    assert r1[1].startswith("'=")
+    assert r1[2] == "'+Store"
+    assert r1[3] == "4.50"
+    assert r1[4] == "1"
+    assert r1[5] == "12"
+    assert r1[6] == "oz"
+    assert r1[7] == "012345678"
+    assert r1[8] == "'  =CMD|' /C calc'!A0"
+
+    r2 = by_date["2024-02-02"]
+    assert r2[1] == "'-Discount Beans"
+    assert r2[2] == "'@Market"
+    assert r2[8] == "'\t=SUM(A1:A2)"
 
 
 def test_nav_link_after_shopping(client_and_db) -> None:  # type: ignore[no-untyped-def]

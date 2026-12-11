@@ -14,8 +14,16 @@ INFO_FIELDS: tuple[str, ...] = (
     "Friend of", "Shared by", "Book", "Page", "Video timestamp", "Servings",
     "Prep time", "Cook time", "Total time", "Category", "Cuisine", "Difficulty",
     "Status", "Flag", "Rating", "Review", "Made", "Tags", "Cookbooks", "Variant of",
-    "Variant", "Version", "Captured", "Conversion", "Import review",
+    "Variant", "Version", "Captured", "Capture type", "Conversion", "Import review",
 )
+
+# How a recipe first came in. Set by the importers; shown in Recipe Info.
+CAPTURE_TYPES: tuple[str, ...] = (
+    "Photo", "Web page", "PDF", "Document", "Text", "Video", "Typed", "Other app file", "Zip import",
+)
+
+# Display labels for stored Recipe Info keys whose stored name stays (it is also a Sheet column).
+INFO_LABELS: dict[str, str] = {"Book": "Cookbook"}
 
 STATUS_VALUES: tuple[str, ...] = (
     "Untested", "Regular rotation", "Occasional rotation", "Occasional", "Do not use",
@@ -38,7 +46,22 @@ MADE_PERIODS: tuple[tuple[str, str], ...] = (
 
 _MADE_ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$", re.ASCII)
 
-SOURCE_TYPES: tuple[str, ...] = ("Family", "Friend", "Video", "Website", "Recipe book")
+SOURCE_TYPES: tuple[str, ...] = ("Family", "Friend", "Video", "Website", "Cookbook")
+
+# Older names still read (old recipes, Sheet rows); each one becomes the current name.
+SOURCE_TYPE_ALIASES: dict[str, str] = {"recipe book": "Cookbook"}
+
+
+def normalize_source_type(value: str) -> str:
+    """The current name for a Source type: 'Recipe book' (any case) becomes 'Cookbook'."""
+    text = (value or "").strip()
+    alias = SOURCE_TYPE_ALIASES.get(text.casefold())
+    if alias is not None:
+        return alias
+    for name in SOURCE_TYPES:
+        if name.casefold() == text.casefold():
+            return name
+    return text
 
 SOURCE_RELATIONS: tuple[str, ...] = ("Based on", "Inspired by", "Modified from")
 
@@ -59,7 +82,7 @@ SOURCE_FOLLOW_UP: dict[str, tuple[str, ...]] = {
     "Friend": ("Friend of", "Shared by"),
     "Video": ("Creator", "Source", "Source relation", "Video timestamp"),
     "Website": ("Source", "Source relation", "Creator"),
-    "Recipe book": ("Book", "Page", "Creator"),
+    "Cookbook": ("Book", "Page", "Creator", "Shared by"),
 }
 
 SLUG_MAX = 80

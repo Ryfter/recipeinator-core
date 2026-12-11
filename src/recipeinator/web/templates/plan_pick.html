@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Add to weekly menu: {{ recipe.title }} — Recipeinator{% endblock %}
+{% block content %}
+<section class="plan-pick">
+  <p><a href="/recipes/{{ recipe.recipe_id }}">&larr; Back to {{ recipe.title }}</a></p>
+  <h1>Add to weekly menu</h1>
+  <p>Pick the day to cook <strong>{{ recipe.title }}</strong>.</p>
+  {% include "_add_to_plan_form.html" %}
+</section>
+{% endblock %}

@@ -234,10 +234,10 @@ def test_cook_page_voice_controls_and_note(tmp_path):
     resp = client.get("/recipes/voice-one/cook")
     assert resp.status_code == 200
     text = resp.text
-    assert '<script src="/static/voice-commands.js"></script>' in text
-    assert text.index('<script src="/static/voice-commands.js"></script>') < text.index(
-        "showStep"
-    )
+    # The link carries a version stamp so browsers fetch the new file after an update.
+    tag = '<script src="/static/voice-commands.js?v='
+    assert tag in text
+    assert text.index(tag) < text.index("showStep")
     assert '<button type="button" id="cook-voice"' in text
     assert "Hands-free: off" in text
     assert 'id="cook-voice-status"' in text

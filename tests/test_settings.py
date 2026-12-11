@@ -95,7 +95,7 @@ def _post_settings(client: TestClient, data: dict[str, str]) -> Any:
 def test_settings_table_migration_upgrades_existing_database(
     tmp_path: Path,
 ) -> None:
-    assert SCHEMA_VERSION == 11
+    assert SCHEMA_VERSION == 14
     db_path = tmp_path / "recipes.db"
     conn = sqlite3.connect(db_path)
     try:

@@ -23,11 +23,13 @@ from recipeinator.mealplan import (
     week_start,
 )
 from recipeinator.planadvice import advise
-from recipeinator.scale import parse_factor
 from recipeinator.store import open_store
+from recipeinator.web.shopping_routes import (
+    _load_entries as _shopping_load_entries,
+    _save_entries as _shopping_save_entries,
+)
 
 _SETTING_KEY = "meal_plan"
-_SHOPPING_SETTING_KEY = "shopping_list"
 _LUNCH_SETTING_KEY = "meal_plan_lunch"
 _HOUSEHOLD_SETTING_KEY = "household_size"
 
@@ -162,55 +164,10 @@ def _needed_from_form(form: Any) -> bool:
     return any(value in {"1", "true", "on", "yes"} for value in values)
 
 
-def _normalized_scale_text(text: Any) -> str:
-    raw = str(text or "").strip()
-    if not raw:
-        return "1"
-    try:
-        parse_factor(raw)
-    except Exception:
-        return "1"
-    return raw
-
-
-def _load_shopping_entries(store: Any) -> list[dict[str, str]]:
-    raw = _get_setting(store, _SHOPPING_SETTING_KEY)
-    if not raw.strip():
-        return []
-    try:
-        data = json.loads(raw)
-    except Exception:
-        return []
-    if not isinstance(data, list):
-        return []
-
-    entries: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for item in data:
-        if isinstance(item, dict):
-            raw_id = item.get("id", item.get("recipe_id", ""))
-            raw_scale = item.get("scale", "1")
-        elif isinstance(item, str):
-            raw_id = item
-            raw_scale = "1"
-        else:
-            continue
-        recipe_id = str(raw_id or "").strip()
-        if not recipe_id or recipe_id in seen:
-            continue
-        seen.add(recipe_id)
-        entries.append(
-            {
-                "id": recipe_id,
-                "scale": _normalized_scale_text(raw_scale),
-            }
-        )
-    return entries
-
-
-def _save_shopping_entries(store: Any, entries: list[dict[str, str]]) -> None:
-    value = json.dumps(entries) if entries else ""
-    store.set_setting(_SHOPPING_SETTING_KEY, value)
+# One reader/writer for the saved shopping list, so per-recipe skip lists
+# survive "Shop this week" (see shopping_routes._load_entries).
+_load_shopping_entries = _shopping_load_entries
+_save_shopping_entries = _shopping_save_entries
 
 
 def _load_recipes(store: Any) -> list[Any]:
@@ -250,6 +207,21 @@ def _day_heading(day: date) -> str:
     return f"{day:%a %b} {day.day}"
 
 
+def _plan_day_choices(days: int = 7) -> list[dict[str, str]]:
+    """Return today and the following days as {iso, label} for a day picker."""
+    today = date.today()
+    choices: list[dict[str, str]] = []
+    for offset in range(days):
+        day = today + timedelta(days=offset)
+        label = _day_heading(day)
+        if offset == 0:
+            label = f"Today ({label})"
+        elif offset == 1:
+            label = f"Tomorrow ({label})"
+        choices.append({"iso": day.isoformat(), "label": label})
+    return choices
+
+
 def _requested_week_monday(form: Any) -> date:
     for name in ("start", "date", "day"):
         parsed = _parse_date(_form_value(form, name))
@@ -262,6 +234,9 @@ def register_mealplan_routes(
     app: Any, templates: Any, *, db_path: Path | str
 ) -> None:
     """Register the meal-plan grid and its add/remove/shop actions."""
+    env = getattr(templates, "env", None)
+    if env is not None:
+        env.globals["plan_day_choices"] = _plan_day_choices
 
     @app.get("/plan", response_class=HTMLResponse)
     def plan_page(request: Request) -> HTMLResponse:
@@ -407,6 +382,21 @@ def register_mealplan_routes(
                 "advices": advice_items,
                 "advice": advice_items,
                 "plan_advice": advice_items,
+                "csrf_token": getattr(app.state, "csrf_token", ""),
+            },
+        )
+
+    @app.get("/recipes/{recipe_id}/plan-pick", response_class=HTMLResponse)
+    def plan_pick_page(request: Request, recipe_id: str) -> HTMLResponse:
+        with open_store(db_path) as store:
+            recipe = _get_recipe(store, recipe_id)
+        if recipe is None:
+            raise HTTPException(status_code=404, detail="Recipe not found")
+        return templates.TemplateResponse(
+            request,
+            "plan_pick.html",
+            {
+                "recipe": recipe,
                 "csrf_token": getattr(app.state, "csrf_token", ""),
             },
         )

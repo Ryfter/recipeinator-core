@@ -16,6 +16,8 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import httpx
 
 from recipeinator.format import parse_markdown, render_markdown
+from recipeinator.measurements import normalize_ingredient
+from recipeinator.instructions import group_method_instructions
 from recipeinator.model import Ingredient, Recipe, slug_id
 from recipeinator.parse.ingredients import parse_ingredient_line
 
@@ -34,8 +36,12 @@ __all__ = [
     "extract_recipe",
     "fetch_page",
     "import_url",
+    "page_text",
+    "MAX_PAGE_TEXT",
 ]
 
+# The most visible page text kept for the no-markup fallback (shown, or handed to the reader computer).
+MAX_PAGE_TEXT = 30_000
 _MAX_SECONDS = 30.0
 _MAX_BYTES = 3 * 1024 * 1024
 _MAX_REDIRECTS = 5
@@ -63,6 +69,10 @@ class Result:
     markdown: str
     title: str
     problems: tuple[str, ...] = ()
+    # Set only when the page has no recipe markup: its visible text, title and final address, for the fallback.
+    page_text: str = ""
+    page_title: str = ""
+    page_url: str = ""
 
 
 def _split_url(raw):
@@ -427,6 +437,80 @@ def _plain(value) -> str:
     return _clean_text(value)
 
 
+class _VisibleTextExtractor(_TextExtractor):
+    """The text a reader sees, a line per block, without scripts, menus, forms and footers; keeps the <title>."""
+
+    _HIDDEN_TAGS = frozenset(
+        {"script", "style", "noscript", "template", "svg", "nav", "footer", "aside", "form", "select",
+         "button", "iframe", "head"}
+    )
+    _HIDDEN_ROLES = frozenset({"navigation", "contentinfo", "search", "menu", "menubar"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.title_parts: list[str] = []
+        self._hidden: list[str] = []  # open tags of the element being skipped, innermost last
+        self._in_title = False
+
+    def handle_starttag(self, tag, attrs) -> None:
+        tag = tag.casefold()
+        if tag == "title":
+            self._in_title = True
+            return
+        if self._hidden:
+            if tag == self._hidden[0]:
+                self._hidden.append(tag)
+            return
+        role = next((str(value or "").casefold() for name, value in attrs if name == "role"), "")
+        if tag in self._HIDDEN_TAGS or role in self._HIDDEN_ROLES or any(name == "hidden" for name, _ in attrs):
+            self._hidden.append(tag)
+            return
+        if tag in self._SPACE_TAGS:
+            self.parts.append("\n")
+
+    def handle_startendtag(self, tag, attrs) -> None:
+        if not self._hidden and tag.casefold() == "br":
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag) -> None:
+        tag = tag.casefold()
+        if tag == "title":
+            self._in_title = False
+            return
+        if self._hidden:
+            if tag == self._hidden[0]:
+                self._hidden.pop()
+            return
+        if tag in self._SPACE_TAGS:
+            self.parts.append("\n")
+
+    def handle_data(self, data) -> None:
+        if self._in_title:
+            self.title_parts.append(data)
+        elif not self._hidden:
+            self.parts.append(data)
+
+
+def page_text(html: str, limit: int = MAX_PAGE_TEXT) -> tuple[str, str]:
+    """(title, visible text) of a page: one line per block, blank runs squeezed, cut to limit characters."""
+    if isinstance(html, (bytes, bytearray)):
+        html = bytes(html).decode("utf-8", errors="replace")
+    parser = _VisibleTextExtractor()
+    try:
+        parser.feed(str(html or ""))
+        parser.close()
+    except Exception:
+        pass
+    title = " ".join("".join(parser.title_parts).replace("\xa0", " ").split())
+    lines: list[str] = []
+    for raw in "".join(parser.parts).replace("\xa0", " ").splitlines():
+        line = " ".join(raw.split())
+        if line or (lines and lines[-1]):
+            lines.append(line)
+    text = "\n".join(lines).strip()
+    return title[:300], text[:limit].rstrip()
+
+
 class _ScriptExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -554,15 +638,27 @@ def _ingredient_from_line(line: str) -> Ingredient | None:
     try:
         parsed = parse_ingredient_line(cleaned)
     except Exception:
-        return Ingredient(None, None, cleaned, None)
+        return normalize_ingredient(
+            Ingredient(None, None, cleaned, None),
+            allow_case_t=True,
+            source_text=cleaned,
+        )
     name = _clean_text(parsed.name)
     if not name:
-        return Ingredient(None, None, cleaned, None)
-    return Ingredient(
-        amount=_clean_text(parsed.amount) or None,
-        unit=_clean_text(parsed.unit) or None,
-        name=name,
-        preparation=_clean_text(parsed.preparation) or None,
+        return normalize_ingredient(
+            Ingredient(None, None, cleaned, None),
+            allow_case_t=True,
+            source_text=cleaned,
+        )
+    return normalize_ingredient(
+        Ingredient(
+            amount=_clean_text(parsed.amount) or None,
+            unit=_clean_text(parsed.unit) or None,
+            name=name,
+            preparation=_clean_text(parsed.preparation) or None,
+        ),
+        allow_case_t=True,
+        source_text=cleaned,
     )
 
 
@@ -583,11 +679,20 @@ def _ingredient_from_item(item) -> Ingredient | None:
             preparation_value = item.get("preparation")
             if preparation_value is None:
                 preparation_value = item.get("prep")
-            return Ingredient(
-                amount=_plain(amount_value) or None,
-                unit=_plain(unit_value) or None,
-                name=name,
-                preparation=_plain(preparation_value) or None,
+            amount_text = _plain(amount_value) or None
+            unit_text = _plain(unit_value) or None
+            source_text = " ".join(
+                part for part in (amount_text, unit_text, name) if part
+            )
+            return normalize_ingredient(
+                Ingredient(
+                    amount=amount_text,
+                    unit=unit_text,
+                    name=name,
+                    preparation=_plain(preparation_value) or None,
+                ),
+                allow_case_t=True,
+                source_text=source_text,
             )
     return _ingredient_from_line(_plain(item))
 
@@ -778,7 +883,7 @@ def _build_recipe(data: dict, url: str) -> Recipe | None:
     if not title:
         return None
 
-    info: dict[str, str] = {}
+    info: dict[str, str] = {"Capture type": "Web page"}
     source = " ".join(str(url or "").split())
     if source:
         info["Source"] = source
@@ -802,6 +907,7 @@ def _build_recipe(data: dict, url: str) -> Recipe | None:
     steps: list[str] = []
     groups: dict[int, str] = {}
     _collect_instructions(data.get("recipeInstructions"), steps, groups)
+    steps, groups = group_method_instructions(steps, groups)
     instructions = steps[:_MAX_ITEMS]
     groups = {
         index: label
@@ -977,7 +1083,14 @@ def import_url(
     except Exception:
         recipe = None
     if recipe is None:
-        return Result(False, "", "", ("No recipe was found on that page.",))
+        try:
+            title, text = page_text(page.html)
+        except Exception:
+            title, text = "", ""
+        return Result(
+            False, "", "", ("No recipe was found on that page.",),
+            page_text=text, page_title=title, page_url=page.url,
+        )
 
     try:
         markdown = render_markdown(recipe)

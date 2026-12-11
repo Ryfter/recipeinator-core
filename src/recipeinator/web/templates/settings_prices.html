@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Prices settings — Recipeinator{% endblock %}
+{% block content %}
+<div class="settings prices-settings">
+  <p><a href="/settings">&lsaquo; Back to Settings</a></p>
+  <h1>Prices &amp; Fred Meyer</h1>
+  <p>Connect your Kroger Developer API credentials to check live Fred Meyer prices on the shopping list. Only generic item names (such as &ldquo;butter&rdquo;) and your store ZIP code are sent to Kroger; recipes, notes, and personal details are never sent.</p>
+  <p class="hint">Credentials are stored privately on this computer, never shown again after saving, never logged, and excluded from backups and exports.</p>
+
+  {% if error %}
+  <p class="form-error" role="alert">{{ error }}</p>
+  {% endif %}
+  {% if notice %}
+  <p class="prices-notice" role="status">{{ notice }}</p>
+  {% endif %}
+
+  <section id="kroger-credentials">
+    <h2>Kroger Developer API credentials</h2>
+    <p>Status: <strong>{% if has_credentials %}Saved (hidden){% else %}Not configured{% endif %}</strong></p>
+    <form method="post" action="/settings/prices/credentials" class="fields">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>
+        Kroger client ID
+        <input type="password" name="client_id" autocomplete="off" value="" placeholder="{% if has_credentials %}Saved — enter new value to replace{% else %}Enter client ID{% endif %}" required>
+      </label>
+      <label>
+        Kroger client secret
+        <input type="password" name="client_secret" autocomplete="off" value="" placeholder="{% if has_credentials %}Saved — enter new value to replace{% else %}Enter client secret{% endif %}" required>
+      </label>
+      <div class="prices-actions">
+        <button type="submit">Save credentials</button>
+      </div>
+    </form>
+    {% if has_credentials %}
+    <form method="post" action="/settings/prices/clear" class="prices-clear-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn-secondary">Clear saved credentials</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section id="kroger-store">
+    <h2>Fred Meyer store</h2>
+    {% if location_id %}
+    <p>Chosen store: <strong>{{ location_name }}</strong> (ID: {{ location_id }})</p>
+    {% else %}
+    <p>No store chosen yet.</p>
+    {% endif %}
+
+    {% if has_credentials %}
+    <form method="post" action="/settings/prices/locations" class="fields">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>
+        Store lookup by ZIP
+        <input type="text" name="zip_code" value="{{ zip_code }}" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="Five digits" required>
+      </label>
+      <button type="submit">Find stores</button>
+    </form>
+
+    {% if locations is not none %}
+      {% if locations %}
+      <ul class="kroger-store-list">
+        {% for loc in locations %}
+        <li>
+          <form method="post" action="/settings/prices/location" class="kroger-store-pick">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="location_id" value="{{ loc.location_id }}">
+            <input type="hidden" name="location_name" value="{{ loc.name }}{% if loc.address %} — {{ loc.address }}{% endif %}">
+            <span class="kroger-store-info">
+              <strong>{{ loc.name }}</strong>{% if loc.chain %} ({{ loc.chain }}){% endif %}{% if loc.address %} — {{ loc.address }}{% endif %}
+            </span>
+            <button type="submit" class="btn-secondary">{% if loc.location_id == location_id %}Selected{% else %}Choose this store{% endif %}</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="hint">No stores were found near {{ zip_code }}.</p>
+      {% endif %}
+    {% endif %}
+    {% else %}
+    <p class="hint">Save your Kroger API credentials above to look up nearby stores by ZIP code.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

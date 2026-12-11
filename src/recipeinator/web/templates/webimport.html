@@ -33,10 +33,50 @@
   </div>
 </form>
 <p><a href="/import/web">Fetch another recipe from a web page</a></p>
+{% elif fallback %}
+<p class="notice">No recipe markup was found on that page. This page may still contain a recipe in its text.</p>
+<p>Page: {% if page_title %}{{ page_title }} - {% endif %}{{ page_url }}</p>
+{% if show_text %}
+<section>
+  <h2>Page text</h2>
+  <textarea class="md-editor" rows="20" readonly aria-label="Page text">{{ page_text }}</textarea>
+  <p>Copy the recipe part into <a href="/import">Import</a> &gt; Paste text.</p>
+</section>
+{% endif %}
+<form method="post" action="/import/web/text" class="fields" data-busy="Reading the page text with the AI. This can take a minute or two. Keep this page open.">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="page_token" value="{{ page_token }}">
+  <input type="hidden" name="action" value="ai">
+  {% if warning %}
+  <div class="warning-box"><p>{{ warning }}</p>
+    <input type="hidden" name="confirm_cloud" value="1">
+    <label><input type="checkbox" name="remember" value="1"> Don't ask again for {{ warning_host }}</label></div>
+  {% endif %}
+  {% if readers %}
+  <p><label for="reader">Read it with:</label><br>
+    <select id="reader" name="reader">
+      {% for o in readers %}<option value="{{ o.id }}"{% if o.id == selected %} selected{% endif %}>{{ o.label }}{% if not o.awake %} (asleep){% endif %}</option>{% endfor %}
+    </select></p>
+  {% endif %}
+  {% if no_reader %}<p>No reader computer is awake{% if readers %}; wake one, or choose one online above{% endif %}.</p>{% endif %}
+  <p class="hint">Only the text of this public page, and its address, are sent to the reader computer.</p>
+  <div class="form-actions">
+    <button type="submit"{% if not readers %} disabled{% endif %}>{% if warning %}Approve and read the page text with AI{% else %}Read the page text with AI{% endif %}</button>
+  </div>
+</form>
+{% if not show_text %}
+<form method="post" action="/import/web/text">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="page_token" value="{{ page_token }}">
+  <input type="hidden" name="action" value="show">
+  <div class="form-actions"><button type="submit">Show me the page text</button></div>
+</form>
+{% endif %}
+<p><a href="/import/web">Fetch another web page</a></p>
 {% else %}
 <p>Enter the address of a recipe page to fetch it.</p>
 <p>Nothing is saved until the cook reviews it.</p>
-<form method="post" action="/import/web" class="fields">
+<form method="post" action="/import/web" class="fields" data-busy="Fetching the page. Keep this page open.">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <p>
     <label for="url">Web address:</label><br>

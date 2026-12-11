@@ -11,16 +11,48 @@
 {% if item.text %}<textarea class="md-editor" rows="10" readonly aria-label="Text read from {{ item.name }}">{{ item.text }}</textarea>
 <p>You can paste this into the AI tidy-up on the <a href="/import">Import</a> page.</p>{% endif %}</section>
 {% endfor %}
-{% if recipes %}
-<p>Check every amount against the original before saving.</p>
+{% if items %}
+{% set role_names = {"title": "Title", "submitter": "Submitter (Shared by)", "servings": "Servings", "ingredient": "Ingredient", "step": "Step", "note": "Note", "ignore": "Ignore"} %}
 <form method="post" action="/import/files/save">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <input type="hidden" name="count" value="{{ recipes|length }}">
-  {% for markdown in recipes %}
+  <input type="hidden" name="count" value="{{ items|length }}">
+  <input type="hidden" name="cookbook" value="{{ cookbook.choice }}">
+  <input type="hidden" name="cookbook_title" value="{{ cookbook.title }}">
+  <input type="hidden" name="cookbook_isbn" value="{{ cookbook.isbn }}">
+  <input type="hidden" name="rules" value="{{ rules_json }}">
+  {% if cookbook.title %}<p>Cookbook: {{ cookbook.title }}{% if cookbook.isbn %} (ISBN {{ cookbook.isbn }}){% endif %}</p>{% endif %}
+  {% if layout %}
+  <section class="layout-teach" id="layout">
+    <h2>How the lines of {{ layout.name }} were read</h2>
+    <p>Each line has a guess. Change any guess that is wrong, then apply it: the same change is made on the other pages wherever a line sits in the same place and looks alike.{% if cookbook.title %} Saving keeps these changes with the cookbook for next time.{% endif %}</p>
+    <table class="layout-lines">
+      <thead><tr><th scope="col">Line</th><th scope="col">Is a</th></tr></thead>
+      <tbody>
+      {% for text, role in layout.lines %}
+      <tr><td><label for="role-{{ loop.index0 }}">{{ text }}</label></td>
+        <td><select id="role-{{ loop.index0 }}" name="role-{{ loop.index0 }}">
+          {% for value in layout.roles %}<option value="{{ value }}"{% if value == role %} selected{% endif %}>{{ role_names[value] }}</option>{% endfor %}
+        </select></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="form-actions"><button type="submit" formaction="/import/files/layout">{% if layout.others %}Apply to the other {{ layout.others }} file{% if layout.others != 1 %}s{% endif %}{% else %}Apply to this file{% endif %}</button></div>
+  </section>
+  {% endif %}
+  {% if items|selectattr("markdown")|list %}<p>Check every amount against the original before saving.</p>{% endif %}
+  {% for entry in items %}
+  <input type="hidden" name="name-{{ loop.index0 }}" value="{{ entry.name }}">
+  <input type="hidden" name="source-{{ loop.index0 }}" value="{{ entry.source }}">
+  <input type="hidden" name="guess-{{ loop.index0 }}" value="{{ entry.guess }}">
+  {% if entry.teach %}<input type="hidden" name="teach-{{ loop.index0 }}" value="1">{% endif %}
+  {% if entry.markdown %}
   <p><label><input type="checkbox" name="keep-{{ loop.index0 }}" value="1" checked> Save this one</label><br>
-    <textarea class="md-editor" name="markdown-{{ loop.index0 }}" rows="22" aria-label="Recipe {{ loop.index }}">{{ markdown }}</textarea></p>
+    <textarea class="md-editor" name="markdown-{{ loop.index0 }}" rows="22" aria-label="Recipe {{ loop.index }}">{{ entry.markdown }}</textarea></p>
+  {% else %}
+  <input type="hidden" name="markdown-{{ loop.index0 }}" value="">
+  {% endif %}
   {% endfor %}
-  <div class="form-actions"><button type="submit">Save selected recipes</button></div>
+  {% if items|selectattr("markdown")|list %}<div class="form-actions"><button type="submit">Save selected recipes</button></div>{% endif %}
 </form>
 <p><a href="/import/photo">Import more files</a></p>
 {% else %}
@@ -32,8 +64,14 @@
     <input type="hidden" name="confirm_cloud" value="1">
     <label><input type="checkbox" name="remember" value="1"> Don't ask again for {{ warning_host }}</label></div>
   {% endif %}
+  {% if upload_token %}
+  <input type="hidden" name="upload_token" value="{{ upload_token }}">
+  <p>Files ready ({{ kept_names|length }}): {{ kept_names|join(", ") }}</p>
+  {% else %}
   <p><label for="photo">Files:</label><br>
     <input id="photo" type="file" name="photo" accept="{{ accept }}" multiple required></p>
+  {% endif %}
+  {% include "_cookbook_choice.html" %}
   <p><label for="reader">Read photos and untidy text with:</label><br>
     <select id="reader" name="reader">
       {% for o in options %}<option value="{{ o.id }}"{% if o.id == selected %} selected{% endif %}>{{ o.label }}{% if not o.awake %} (asleep){% endif %}</option>{% endfor %}

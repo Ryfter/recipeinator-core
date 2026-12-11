@@ -1,0 +1,16 @@
+<form method="post" action="/plan/add" class="add-to-plan-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="recipe_id" value="{{ recipe.recipe_id }}">
+  <label>Day
+    {% if plan_day_choices is defined %}
+    <select name="date">
+      {% for day in plan_day_choices() %}
+      <option value="{{ day.iso }}"{% if loop.first %} selected{% endif %}>{{ day.label }}</option>
+      {% endfor %}
+    </select>
+    {% else %}
+    <input type="date" name="date" required>
+    {% endif %}
+  </label>
+  <button type="submit">Add to weekly menu</button>
+</form>

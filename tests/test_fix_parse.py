@@ -68,7 +68,7 @@ Fresh parsley:
     assert res.missing == []
     assert res.recipe is not None
     assert res.recipe.ingredients == [
-        Ingredient("2", "cups", "greens", None),
+        Ingredient("2", "cup", "greens", None),
         Ingredient(None, None, "Fresh parsley", None),
     ]
     assert res.recipe.ingredient_groups == {}
@@ -270,7 +270,7 @@ Combine Dry Ingredients
     res = parse_raw(text, "muffins.txt")
     assert res.missing == []
     assert res.recipe is not None
-    assert res.recipe.ingredients == [Ingredient("2", "cups", "flour", None)]
+    assert res.recipe.ingredients == [Ingredient("2", "cup", "flour", None)]
     assert res.recipe.instructions == [
         "Preheat oven.",
         "Whisk flour.",
@@ -296,7 +296,7 @@ Prepare the dry ingredients:
     res = parse_raw(text, "muffins2.txt")
     assert res.missing == []
     assert res.recipe is not None
-    assert res.recipe.ingredients == [Ingredient("2", "cups", "flour", None)]
+    assert res.recipe.ingredients == [Ingredient("2", "cup", "flour", None)]
     assert res.recipe.instructions == [
         "Preheat oven.",
         "Prepare the dry ingredients:",
@@ -329,7 +329,7 @@ Sauce Directions
     assert res.recipe is not None
     assert res.recipe.ingredients == [
         Ingredient("1", "lb", "pasta", None),
-        Ingredient("2", "cans", "tomatoes", None),
+        Ingredient("2", "can", "tomatoes", None),
         Ingredient("1", "tsp", "salt", None),
     ]
     assert res.recipe.ingredient_groups == {1: "Sauce"}
@@ -390,15 +390,15 @@ Cookie Dough
     assert res.missing == []
     assert res.recipe is not None
     assert res.recipe.ingredients == [
-        Ingredient("2", "cups", "flour", None),
+        Ingredient("2", "cup", "flour", None),
         Ingredient("1", "cup", "sugar", None),
         Ingredient("1", "tsp", "salt", None),
-        Ingredient("½", "cup", "butter", "softened"),
-        Ingredient("2", "cups", "flour", None),
+        Ingredient("1/2", "cup", "butter", "softened"),
+        Ingredient("2", "cup", "flour", None),
         Ingredient("1", "cup", "butter", None),
         Ingredient("1", "tsp", "salt", None),
-        Ingredient("2", "cups", "oats", None),
-        Ingredient("2", "cups", "beans rinsed", None),
+        Ingredient("2", "cup", "oats", None),
+        Ingredient("2", "cup", "beans rinsed", None),
     ]
     _assert_valid_render(res.recipe, "cookie-dough")
 
@@ -424,8 +424,8 @@ Stew Base
         Ingredient("1 (15 oz)", "can", "tomatoes", None),
         Ingredient(None, None, "flour", "about 2 cups"),
         Ingredient("1", "cup", "flour", "plus 2 tbsp for dusting"),
-        Ingredient("2", "cups", "flour 3 eggs", None),
-        Ingredient("2", "cups", "flour 1 cup butter 1 tsp salt", None),
+        Ingredient("2", "cup", "flour 3 eggs", None),
+        Ingredient("2", "cup", "flour 1 cup butter 1 tsp salt", None),
     ]
     _assert_valid_render(res.recipe, "stew-base")
 
@@ -444,7 +444,7 @@ Quick Batter
     assert res.missing == []
     assert res.recipe is not None
     assert res.recipe.ingredients == [
-        Ingredient("2", "cups", "flour", None),
+        Ingredient("2", "cup", "flour", None),
         Ingredient("1", "cup", "milk", None),
         Ingredient("1", "tbsp", "oil", None),
         Ingredient("1", "tsp", "baking powder", None),
@@ -528,7 +528,7 @@ Directions for 2 loaves:
     assert recipe.title == "Sandwich Bread"
     assert recipe.story is None
     assert recipe.ingredients == [
-        Ingredient("4", "cups", "flour", None),
+        Ingredient("4", "cup", "flour", None),
         Ingredient("2", "tsp", "yeast", None),
     ]
     assert recipe.instructions == ["Knead.", "Bake."]

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Add to shopping list: {{ recipe.title }} — Recipeinator{% endblock %}
+{% block content %}
+<section class="shopping-pick">
+  <p><a href="/recipes/{{ recipe.recipe_id }}">&larr; Back to {{ recipe.title }}</a></p>
+  <h1>Add to shopping list</h1>
+  <p class="shopping-pick-intro">Check what you need to buy for <strong>{{ recipe.title }}</strong>{% if scale_text != '1' %} (scaled &times;{{ scale_text }}){% endif %}. Uncheck anything you already have.</p>
+
+  {% if error %}
+  <p class="shopping-pick-error" role="alert">{{ error }}</p>
+  {% endif %}
+
+  {% if items %}
+  <form method="post" action="/shopping/add-picked" id="shopping-pick-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="recipe_id" value="{{ recipe.recipe_id }}">
+    <input type="hidden" name="scale" value="{{ scale_text }}">
+    {% if units %}<input type="hidden" name="units" value="{{ units }}">{% endif %}
+
+    <p class="shopping-pick-all">
+      <a href="{{ select_all_url }}" class="shopping-pick-toggle" data-pick-all="1">Select all</a>
+      <a href="{{ clear_all_url }}" class="shopping-pick-toggle" data-pick-all="0">Clear all</a>
+    </p>
+
+    <ul class="shopping-pick-list">
+      {% for item in items %}
+      <li>
+        <label>
+          <input type="checkbox" name="ingredient" value="{{ item.name }}"{% if item.checked %} checked{% endif %}>
+          <span class="shopping-pick-text">{% if item.amount %}{{ item.amount }} {% endif %}{% if item.unit %}{{ item.unit }} {% endif %}{{ item.name }}{% if item.preparation %} <span class="muted">{{ item.preparation }}</span>{% endif %}</span>
+        </label>
+      </li>
+      {% endfor %}
+    </ul>
+
+    <button type="submit" class="btn">Add selected to shopping list</button>
+  </form>
+  <script>
+    (function () {
+      var form = document.getElementById("shopping-pick-form");
+      if (!form) return;
+      form.querySelectorAll("[data-pick-all]").forEach(function (link) {
+        link.addEventListener("click", function (event) {
+          event.preventDefault();
+          var on = link.getAttribute("data-pick-all") === "1";
+          form.querySelectorAll('input[name="ingredient"]').forEach(function (box) {
+            box.checked = on;
+          });
+        });
+      });
+    })();
+  </script>
+  {% else %}
+  <p>This recipe has no ingredients to add.</p>
+  {% endif %}
+</section>
+{% endblock %}

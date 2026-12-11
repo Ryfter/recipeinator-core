@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Tidy measurements — Recipeinator{% endblock %}
+{% block content %}
+<div class="settings">
+<p><a href="/settings">‹ Settings</a></p>
+<h1>Tidy measurements</h1>
+{% if applied %}
+<p id="measurements-applied" role="status">
+  Done. Updated {{ result.updated|length }} {{ 'recipe' if result.updated|length == 1 else 'recipes' }}{% if result.skipped %}; skipped {{ result.skipped|length }} that changed since the preview{% endif %}{% if result.failed %}; {{ result.failed|length }} could not be saved{% endif %}.
+</p>
+{% if result.backup_path %}
+<p class="hint" id="measurements-backup">Database backup saved as <code>{{ result.backup_path.name }}</code>.</p>
+{% endif %}
+{% if result.updated %}
+<ul class="method-plan" id="measurements-updated-list">
+  {% for rid, title, count in result.updated %}
+  <li><a href="/recipes/{{ rid }}">{{ title }}</a> ({{ count }} {{ 'change' if count == 1 else 'changes' }})</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if result.skipped %}
+<h2>Skipped (changed since preview)</h2>
+<ul class="method-plan" id="measurements-skipped-list">
+  {% for rid, title in result.skipped %}
+  <li>{{ title }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if result.failed %}
+<h2>Could not save</h2>
+<ul class="method-plan" id="measurements-failed-list">
+  {% for rid, title, reason in result.failed %}
+  <li>{{ title }}: {{ reason }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<p>
+  <a class="btn btn-secondary" href="/settings/measurements">Run preview again</a>
+  <a class="btn btn-secondary" href="/settings">Back to Settings</a>
+</p>
+{% elif plan.recipe_count %}
+<p>Found {{ plan.change_count }} {{ 'item' if plan.change_count == 1 else 'items' }} across {{ plan.recipe_count }} {{ 'recipe' if plan.recipe_count == 1 else 'recipes' }}. Only ingredient table cells are edited; instructions are never touched. A database backup is saved before anything changes, and nothing is written until you confirm.</p>
+<p class="measurements-select-controls">
+  <a class="btn btn-secondary" href="/settings/measurements?select=all">Select all</a>
+  <a class="btn btn-secondary" href="/settings/measurements?select=none">Clear all</a>
+</p>
+<form method="post" action="/settings/measurements" id="measurements-confirm-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="confirm" value="yes">
+  {% for rp in plan.recipes %}
+  <input type="hidden" name="digest__{{ rp.recipe_id }}" value="{{ rp.digest }}">
+  {% endfor %}
+  {% for group_key, group_label in group_order %}
+  {% set group_recipes = plan.groups[group_key] %}
+  {% if group_recipes %}
+  <section class="measurements-group" id="group-{{ group_key }}">
+    <h2>{{ group_label }} ({{ group_recipes|length }})</h2>
+    {% for rp in group_recipes %}
+    <div class="measurements-recipe">
+      <label class="measurements-recipe-check">
+        <input type="checkbox" name="recipe_id" value="{{ rp.recipe_id }}"{% if select_all %} checked{% endif %}>
+        <strong>{{ rp.title }}</strong>
+      </label>
+      <ul class="measurements-changes">
+        {% for ch in rp.changes %}
+        {% if group_key == "ambiguous" %}
+        <li class="measurements-ambiguous-row">
+          <span class="measurements-diff"><code>{{ ch.old }}</code> in {{ ch.context }}</span>
+          <label class="measurements-choice-label">
+            Choice
+            <select name="choice__{{ rp.recipe_id }}__{{ ch.ingredient_index }}">
+              <option value="leave" selected>Leave as written</option>
+              <option value="tsp">tsp (teaspoon)</option>
+              <option value="tbsp">tbsp (tablespoon)</option>
+            </select>
+          </label>
+        </li>
+        {% else %}
+        <li>
+          <span class="measurements-diff"><code>{{ ch.old }}</code> → <code>{{ ch.new }}</code></span>
+          <span class="hint">({{ ch.context }})</span>
+        </li>
+        {% endif %}
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+  {% endfor %}
+  <p class="measurements-actions">
+    <button type="submit">Apply selected changes</button>
+    <a class="btn btn-secondary" href="/settings">Cancel</a>
+  </p>
+</form>
+{% else %}
+<p id="measurements-nothing">Nothing to tidy: all recipes already use canonical measurements.</p>
+<p><a class="btn btn-secondary" href="/settings">Back to Settings</a></p>
+{% endif %}
+</div>
+{% endblock %}

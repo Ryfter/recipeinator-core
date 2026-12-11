@@ -1,0 +1,76 @@
+{% extends "print_styles/_base.html" %}
+{% block sheet_content %}
+<main class="recipe-sheet sheet-cookbook" data-layout="cookbook">
+  <header class="cb-header">
+    {% if recipe.info.get('Category') or recipe.info.get('Cuisine') %}
+    <p class="cb-kicker">{{ recipe.info.get('Category') or '' }}{% if recipe.info.get('Category') and recipe.info.get('Cuisine') %} · {% endif %}{{ recipe.info.get('Cuisine') or '' }}</p>
+    {% endif %}
+    <h1 class="cb-title">{{ recipe.title }}</h1>
+    {% if meta_items or shared_by %}
+    <div class="cb-meta">
+      {% for label, value in meta_items %}
+      <span>{{ label }}: {{ value }}</span>
+      {% endfor %}
+      {% if shared_by %}
+      <span>From {{ shared_by }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if is_scaled %}
+    <p class="scale-note">Scaled ×{{ factor_display }} (step times, temperatures, and pan sizes not scaled)</p>
+    {% endif %}
+  </header>
+
+  {% if print_picture_url %}
+  <img class="print-picture" src="{{ print_picture_url }}" alt="{{ recipe.title }}">
+  {% endif %}
+
+  {% if recipe.story %}
+  <div class="cb-headnote prose-block">{{ recipe.story }}</div>
+  {% endif %}
+
+  <div class="cb-columns">
+    <section class="cb-col-ing">
+      <h2 class="cb-section-title">Ingredients</h2>
+      {% for label, group_items in ingredient_sections %}
+        {% if label is not none %}
+        <h3 class="cb-group-title">{{ label }}</h3>
+        {% endif %}
+        <ul class="cb-ing-list">
+          {% for ing in group_items %}
+          <li>
+            <strong>{% if is_scaled and ing.approximate %}≈ {{ ing.amount }}{% else %}{{ ing.amount or '' }}{% endif %}{% if ing.unit %} {{ ing.unit }}{% endif %}</strong>
+            {{ ing.name }}{% if ing.preparation %}, <em>{{ ing.preparation }}</em>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      {% endfor %}
+    </section>
+
+    <section class="cb-col-method">
+      <h2 class="cb-section-title">Method</h2>
+      {% for label, group_steps in instruction_sections %}
+        {% if label is not none %}
+        <h3 class="cb-group-title">{{ label }}</h3>
+        {% endif %}
+        <ol class="cb-steps">
+          {% for step in group_steps %}
+          <li>{{ step }}</li>
+          {% endfor %}
+        </ol>
+      {% endfor %}
+    </section>
+  </div>
+
+  {% if recipe.notes or recipe.source_note %}
+  <footer class="cb-footer-notes">
+    {% if recipe.notes %}
+    <p><strong>Cook&rsquo;s Notes:</strong> <span class="prose-block">{{ recipe.notes }}</span></p>
+    {% endif %}
+    {% if recipe.source_note %}
+    <p><em>{{ recipe.source_note }}</em></p>
+    {% endif %}
+  </footer>
+  {% endif %}
+</main>
+{% endblock %}

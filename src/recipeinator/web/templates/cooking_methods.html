@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Tag cooking methods — Recipeinator{% endblock %}
+{% block content %}
+<div class="settings">
+<p><a href="/settings">‹ Settings</a></p>
+<h1>Tag cooking methods on my recipes</h1>
+{% if applied %}
+<p id="methods-applied" role="status">Done. Added cooking-method tags to {{ recipe_count }} {{ 'recipe' if recipe_count == 1 else 'recipes' }}.</p>
+{% if rows %}
+<ul class="method-plan">
+  {% for row in rows %}<li>{{ row.method }}: {{ row.count }}</li>{% endfor %}
+</ul>
+{% endif %}
+<p><a class="btn btn-secondary" href="/settings">Back to Settings</a></p>
+{% elif rows %}
+<p>This would add a cooking-method tag to {{ recipe_count }} {{ 'recipe' if recipe_count == 1 else 'recipes' }}. It only adds tags: nothing you set is removed or changed, and a recipe that already has a cooking method is left alone. Nothing is saved until you confirm.</p>
+<ul class="method-plan" id="method-preview">
+  {% for row in rows %}
+  <li><strong>{{ row.method }}</strong>: {{ row.count }} {{ 'recipe' if row.count == 1 else 'recipes' }}<span class="hint">For example: {{ row.examples|join(', ') }}</span></li>
+  {% endfor %}
+</ul>
+<form method="post" action="/settings/cooking-methods" id="methods-confirm-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="confirm" value="yes">
+  <button type="submit">Add these tags</button>
+  <a class="btn btn-secondary" href="/settings">Cancel</a>
+</form>
+{% else %}
+<p id="methods-nothing">Nothing to add: no recipe without a cooking method mentions one these rules can find.</p>
+<p><a class="btn btn-secondary" href="/settings">Back to Settings</a></p>
+{% endif %}
+</div>
+{% endblock %}

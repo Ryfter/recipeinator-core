@@ -12,7 +12,7 @@ from fractions import Fraction
 from typing import Any
 
 from recipeinator import activity, cooksession, guests, invites, mealplan, notes, pantry, shoplist, tossed, useby, trips
-from recipeinator.shopping import merge_ingredients
+from recipeinator.shopping import clean_skip, merge_ingredients, without_skipped
 from recipeinator.suggest import pick_random
 
 PLAN_KEY = "meal_plan"
@@ -55,10 +55,16 @@ def _shopping_recipes(store: Any) -> list[dict[str, str]]:
         return []
     if not isinstance(data, list):
         return []
-    return [
-        {"id": str(e["id"]), "scale": str(e.get("scale") or "1")}
-        for e in data if isinstance(e, dict) and e.get("id")
-    ]
+    entries: list[dict[str, Any]] = []
+    for e in data:
+        if not (isinstance(e, dict) and e.get("id")):
+            continue
+        entry: dict[str, Any] = {"id": str(e["id"]), "scale": str(e.get("scale") or "1")}
+        skip = clean_skip(e.get("skip"))
+        if skip:
+            entry["skip"] = skip
+        entries.append(entry)
+    return entries
 
 
 def search_recipes(store: Any, query: str = "", tag: str = "", ingredient: str = "", limit: int = 20) -> dict[str, Any]:
@@ -123,7 +129,7 @@ def get_shopping_list(store: Any) -> dict[str, Any]:
             scale = Fraction(entry["scale"])
         except (ValueError, ZeroDivisionError):
             scale = Fraction(1)
-        entries.append((recipe, scale))
+        entries.append((without_skipped(recipe, entry.get("skip") or []), scale))
         recipe_ids.append(entry["id"])
     checked = shoplist.checked_keys(store)
 

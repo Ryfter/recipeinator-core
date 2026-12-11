@@ -95,7 +95,7 @@ _QTY_TOKEN = (
     rf")"
 )
 
-_PAREN_SUFFIX_RE = re.compile(r"^(.*?)\s*(\([^()]*\))$")
+_PAREN_SUFFIX_RE = re.compile(r"^(.*\S|)\s*+(\([^()]*\))$")
 _RANGE_FULL_RE = re.compile(
     rf"^({_QTY_TOKEN})\s*(?:([-–—])\s*|([Tt][Oo])\s+)({_QTY_TOKEN})$"
 )

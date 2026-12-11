@@ -726,7 +726,7 @@ Simple Bread
     assert res.missing == []
     assert res.recipe is not None
     assert res.recipe.ingredients == [
-        Ingredient("2", "cups", "flour", None),
+        Ingredient("2", "cup", "flour", None),
         Ingredient("1/2", "cup", "sugar", None),
         Ingredient("1", "tsp", "salt", None),
         Ingredient("1", "tbsp", "butter", "melted"),

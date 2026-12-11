@@ -226,7 +226,14 @@ def test_recipe_page_metric_conversion(tmp_path):
     text = _page_text(response.text)
     assert "480 ml" in text
     assert "450 g" in text
+    # The Units choice lives in the recipe Menu, not above the ingredients.
     assert "Units: Original · Metric · US" in text
+    menu = response.text.split('<details id="units"', 1)[1].split("</details>", 1)[0]
+    assert 'class="units-control"' in menu
+    assert '<strong aria-current="true">Metric</strong>' in menu
+    ingredients = response.text.split('id="ingredients"', 1)[1].split("</section>", 1)[0]
+    assert "units-control" not in ingredients
+    assert "Units:" not in ingredients
     assert "Converted for display; the saved recipe is unchanged." in text
     assert ">Metric</a>" not in response.text
 

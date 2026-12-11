@@ -1,0 +1,56 @@
+{% extends "print_styles/_base.html" %}
+{% block sheet_content %}
+<main class="recipe-sheet sheet-large-print" data-layout="large-print">
+  <header class="lp-header">
+    <h1 class="lp-title">{{ recipe.title }}</h1>
+    {% if meta_items %}
+    <div class="lp-meta">
+      {% for label, value in meta_items %}
+      <span>{{ label }}: {{ value }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if is_scaled %}
+    <p class="scale-note">Scaled ×{{ factor_display }}</p>
+    {% endif %}
+  </header>
+
+  <section>
+    <h2 class="lp-heading">Ingredients</h2>
+    {% for label, group_items in ingredient_sections %}
+      {% if label is not none %}
+      <h3 class="lp-subheading">{{ label }}</h3>
+      {% endif %}
+      <ul class="lp-ing-list">
+        {% for ing in group_items %}
+        <li>
+          <strong>{% if is_scaled and ing.approximate %}≈ {{ ing.amount }}{% else %}{{ ing.amount or '' }}{% endif %}{% if ing.unit %} {{ ing.unit }}{% endif %}</strong>
+          {{ ing.name }}{% if ing.preparation %}, {{ ing.preparation }}{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2 class="lp-heading">Instructions</h2>
+    {% for label, group_steps in instruction_sections %}
+      {% if label is not none %}
+      <h3 class="lp-subheading">{{ label }}</h3>
+      {% endif %}
+      <ol class="lp-steps">
+        {% for step in group_steps %}
+        <li>{{ step }}</li>
+        {% endfor %}
+      </ol>
+    {% endfor %}
+  </section>
+
+  {% if recipe.notes %}
+  <section>
+    <h2 class="lp-heading">Notes</h2>
+    <div class="prose-block">{{ recipe.notes }}</div>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

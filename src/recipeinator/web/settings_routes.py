@@ -18,7 +18,14 @@ from fastapi.templating import Jinja2Templates
 
 from recipeinator.backup import BackupError, create_backup
 from recipeinator.backup_status import describe, read_status
+from recipeinator.cookbooks import count_examples
 from recipeinator.elevation import choose_elevation, normalize_zip
+from recipeinator import kroger
+from recipeinator import measurements as measurement_tidy
+from recipeinator import methods as cooking_methods
+from recipeinator import page_fields
+from recipeinator.pantry_barcode import clean_device_label, summarize_user_agent
+from recipeinator import print_styles
 from recipeinator.store import open_store
 
 HOME_ZIP_ENV = "RECIPEINATOR_HOME_ZIP"
@@ -193,6 +200,14 @@ def _recipe_count_from_store(store: Any) -> int | None:
     return None
 
 
+def _load_example_count(db_path: Path | str) -> int:
+    try:
+        with open_store(db_path) as store:
+            return count_examples(store)
+    except Exception:
+        return 0
+
+
 def _load_recipe_count(db_path: Path | str) -> int | None:
     try:
         with open_store(db_path) as store:
@@ -365,6 +380,27 @@ def register_settings_routes(
         with open_store(db_path) as st:
             return st.get_home_zip()
 
+    def _read_page_fields() -> tuple[str, ...]:
+        try:
+            with open_store(db_path) as st:
+                return page_fields.load_page_fields(st)
+        except Exception:
+            return page_fields.DEFAULT_PAGE_FIELDS
+
+    def _read_default_print_style() -> str:
+        try:
+            with open_store(db_path) as st:
+                return print_styles.load_default_style(st)
+        except Exception:
+            return print_styles.DEFAULT_STYLE
+
+    def _read_default_print_paper() -> str:
+        try:
+            with open_store(db_path) as st:
+                return print_styles.load_default_paper(st)
+        except Exception:
+            return print_styles.DEFAULT_PAPER
+
     def _refresh_home_zip_global() -> tuple[str | None, str | None]:
         try:
             saved = _read_saved_home_zip()
@@ -435,6 +471,15 @@ def register_settings_routes(
             "database_file": database_filename,
             "recipe_count": recipe_count,
             "recipes_count": recipe_count,
+            "example_count": _load_example_count(db_path),
+            "page_field_items": page_fields.PAGE_FIELDS,
+            "page_fields_chosen": _read_page_fields(),
+            "device_label": clean_device_label(request.cookies.get("device_label", "")),
+            "device_summary": summarize_user_agent(request.headers.get("user-agent", "")),
+            "print_styles": print_styles.PRINT_STYLES,
+            "paper_sizes": print_styles.PAPER_SIZES,
+            "default_print_style": _read_default_print_style(),
+            "default_print_paper": _read_default_print_paper(),
         }
 
     def _render_settings(
@@ -567,6 +612,158 @@ def register_settings_routes(
     async def settings_home_zip_clear(request: Request) -> Any:
         return await _handle_settings_post(request, force_clear=True)
 
+    @app.post("/settings/device", response_model=None)
+    async def settings_device_post(request: Request) -> Any:
+        """Save or clear this device's label cookie for pantry scans."""
+        form = await request.form()
+        clear = _clear_requested(form)
+        label = "" if clear else clean_device_label(_form_str(form, "device_label"))
+        response = RedirectResponse(url="/settings#this-device-settings", status_code=303)
+        if label:
+            response.set_cookie(
+                "device_label",
+                label,
+                max_age=60 * 60 * 24 * 365,
+                path="/",
+                samesite="lax",
+                httponly=False,
+            )
+        else:
+            response.delete_cookie("device_label", path="/")
+        return response
+
+    @app.post("/settings/recipe-page", response_model=None)
+    async def settings_recipe_page_post(request: Request) -> Any:
+        """Save which details show on the main recipe page (the rest stay in Recipe info)."""
+        form = await request.form()
+        chosen = [v for v in form.getlist("field") if isinstance(v, str)]
+        with open_store(db_path) as st:
+            page_fields.save_page_fields(st, chosen)
+        return RedirectResponse(url="/settings#recipe-page-settings", status_code=303)
+
+    @app.post("/settings/printing", response_model=None)
+    async def settings_printing_post(request: Request) -> Any:
+        """Save default print style and default paper size."""
+        form = await request.form()
+        raw_style = form.get("default_print_style", "")
+        raw_paper = form.get("default_print_paper", "")
+        with open_store(db_path) as st:
+            print_styles.save_default_style(
+                st, raw_style if isinstance(raw_style, str) else ""
+            )
+            print_styles.save_default_paper(
+                st, raw_paper if isinstance(raw_paper, str) else ""
+            )
+        return RedirectResponse(url="/settings#printing-settings", status_code=303)
+
+    def _method_plan() -> dict[str, list[tuple[str, str]]]:
+        """What 'Tag cooking methods' would add, worked out from the recipes as they are now."""
+        with open_store(db_path) as st:
+            recipes = [st.get(row.recipe_id) for row in st.list_recipes()]
+        return cooking_methods.plan_library(r for r in recipes if r is not None)
+
+    def _methods_page(request: Request, plan: dict[str, list[tuple[str, str]]], *, applied: bool) -> HTMLResponse:
+        rows = [
+            {"method": method, "count": len(found), "examples": [title for _rid, title in found[:3]]}
+            for method, found in plan.items()
+        ]
+        recipe_count = len({rid for found in plan.values() for rid, _title in found})
+        return templates.TemplateResponse(
+            request,
+            "cooking_methods.html",
+            {
+                "csrf_token": getattr(app.state, "csrf_token", ""),
+                "rows": rows,
+                "recipe_count": recipe_count,
+                "applied": applied,
+            },
+        )
+
+    @app.get("/settings/cooking-methods", response_class=HTMLResponse)
+    def settings_cooking_methods_preview(request: Request) -> HTMLResponse:
+        """Preview only: per method, how many recipes would get the tag and a few examples."""
+        return _methods_page(request, _method_plan(), applied=False)
+
+    @app.post("/settings/cooking-methods", response_model=None)
+    async def settings_cooking_methods_apply(request: Request) -> Any:
+        """Add the guessed method tags after the owner confirms. Only adds: no tag is removed
+        or changed, and a recipe that already has a method tag is left as the owner set it."""
+        form = await request.form()
+        if str(form.get("confirm") or "") != "yes":
+            return RedirectResponse(url="/settings/cooking-methods", status_code=303)
+        plan = _method_plan()
+        with open_store(db_path) as st:
+            for method, found in plan.items():
+                st.bulk_apply([rid for rid, _title in found], field="tag", value=method)
+        return _methods_page(request, plan, applied=True)
+
+    _MEASUREMENT_GROUPS: tuple[tuple[str, str], ...] = tuple(
+        (key, measurement_tidy.GROUP_LABELS[key])
+        for key in measurement_tidy.GROUP_KEYS
+    )
+
+    @app.get("/settings/measurements", response_class=HTMLResponse)
+    def settings_measurements_preview(request: Request) -> HTMLResponse:
+        """Preview only: list per-recipe measurement changes grouped by kind; writes nothing."""
+        with open_store(db_path) as st:
+            plan = measurement_tidy.plan_library(st)
+        select_all = request.query_params.get("select", "all").strip().lower() != "none"
+        return templates.TemplateResponse(
+            request,
+            "measurements.html",
+            {
+                "csrf_token": getattr(app.state, "csrf_token", ""),
+                "plan": plan,
+                "group_order": _MEASUREMENT_GROUPS,
+                "select_all": select_all,
+                "applied": False,
+                "result": None,
+            },
+        )
+
+    @app.post("/settings/measurements", response_model=None)
+    async def settings_measurements_apply(request: Request) -> Any:
+        """Apply confirmed measurement cleanup to selected recipes."""
+        form = await request.form()
+        if str(form.get("confirm") or "") != "yes":
+            return RedirectResponse(url="/settings/measurements", status_code=303)
+        selected_ids = [
+            str(v) for v in form.getlist("recipe_id") if isinstance(v, str) and v
+        ]
+        digests: dict[str, str] = {}
+        ambiguous_choices: dict[tuple[str, int], str] = {}
+        for key, value in form.multi_items():
+            if not isinstance(key, str) or not isinstance(value, str):
+                continue
+            if key.startswith("digest__"):
+                digests[key[len("digest__") :]] = value
+            elif key.startswith("choice__"):
+                rest = key[len("choice__") :]
+                if "__" in rest:
+                    rid, idx_str = rest.rsplit("__", 1)
+                    if idx_str.isdigit():
+                        ambiguous_choices[(rid, int(idx_str))] = value
+        with open_store(db_path) as st:
+            result = measurement_tidy.apply_cleanup(
+                st,
+                db_path,
+                selected_ids,
+                digests,
+                ambiguous_choices,
+            )
+        return templates.TemplateResponse(
+            request,
+            "measurements.html",
+            {
+                "csrf_token": getattr(app.state, "csrf_token", ""),
+                "plan": None,
+                "group_order": _MEASUREMENT_GROUPS,
+                "select_all": True,
+                "applied": True,
+                "result": result,
+            },
+        )
+
     @app.post("/settings/backup", response_model=None)
     async def settings_backup_post(request: Request) -> Any:
         try:
@@ -586,4 +783,123 @@ def register_settings_routes(
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"'
             },
+        )
+
+    def _render_prices_settings(
+        request: Request,
+        *,
+        error: str = "",
+        notice: str = "",
+        zip_code: str = "",
+        locations: list[kroger.KrogerLocation] | None = None,
+        status_code: int = 200,
+    ) -> Any:
+        with open_store(db_path) as st:
+            has_creds = kroger.has_credentials(st)
+            loc_id, loc_name = kroger.get_location(st)
+        default_zip = zip_code
+        if not default_zip:
+            effective_zip = effective_home_zip(
+                db_path, config_home_zip=config_home_zip
+            )
+            default_zip = effective_zip or ""
+        return templates.TemplateResponse(
+            request,
+            "settings_prices.html",
+            {
+                "csrf_token": getattr(app.state, "csrf_token", ""),
+                "has_credentials": has_creds,
+                "location_id": loc_id,
+                "location_name": loc_name,
+                "zip_code": default_zip,
+                "locations": locations,
+                "error": error,
+                "notice": notice,
+            },
+            status_code=status_code,
+        )
+
+    @app.get("/settings/prices", response_model=None)
+    def settings_prices_page(request: Request) -> Any:
+        notice = ""
+        flag = (request.query_params.get("saved") or "").strip()
+        if flag == "credentials":
+            notice = "Kroger credentials saved."
+        elif flag == "cleared":
+            notice = "Kroger credentials cleared."
+        elif flag == "location":
+            notice = "Fred Meyer store saved."
+        return _render_prices_settings(request, notice=notice)
+
+    @app.post("/settings/prices/credentials", response_model=None)
+    async def settings_prices_credentials(request: Request) -> Any:
+        form = await request.form()
+        client_id = str(form.get("client_id") or "").strip()
+        client_secret = str(form.get("client_secret") or "").strip()
+        try:
+            with open_store(db_path) as st:
+                kroger.save_credentials(st, client_id, client_secret)
+        except ValueError as exc:
+            return _render_prices_settings(
+                request, error=str(exc), status_code=400
+            )
+        return RedirectResponse(
+            url="/settings/prices?saved=credentials", status_code=303
+        )
+
+    @app.post("/settings/prices/clear", response_model=None)
+    async def settings_prices_clear(request: Request) -> Any:
+        with open_store(db_path) as st:
+            kroger.clear_credentials(st)
+        return RedirectResponse(
+            url="/settings/prices?saved=cleared", status_code=303
+        )
+
+    @app.post("/settings/prices/locations", response_model=None)
+    async def settings_prices_locations(request: Request) -> Any:
+        form = await request.form()
+        zip_code = str(form.get("zip_code") or "").strip()
+        with open_store(db_path) as st:
+            client_id, client_secret = kroger.get_credentials(st)
+        if not (client_id and client_secret):
+            return _render_prices_settings(
+                request,
+                error="Save your Kroger client ID and secret first.",
+                zip_code=zip_code,
+                status_code=400,
+            )
+        transport = getattr(app.state, "kroger_transport", None)
+        try:
+            found = kroger.search_locations(
+                client_id,
+                client_secret,
+                zip_code,
+                transport=transport,
+            )
+        except ValueError as exc:
+            return _render_prices_settings(
+                request, error=str(exc), zip_code=zip_code, status_code=400
+            )
+        except kroger.KrogerError as exc:
+            return _render_prices_settings(
+                request, error=str(exc), zip_code=zip_code, status_code=200
+            )
+        return _render_prices_settings(
+            request, zip_code=zip_code, locations=found
+        )
+
+    @app.post("/settings/prices/location", response_model=None)
+    async def settings_prices_location(request: Request) -> Any:
+        form = await request.form()
+        loc_id = str(form.get("location_id") or "").strip()
+        loc_name = str(form.get("location_name") or "").strip()
+        try:
+            with open_store(db_path) as st:
+                kroger.save_location(st, loc_id, loc_name)
+        except ValueError as exc:
+            return _render_prices_settings(
+                request, error=str(exc), status_code=400
+            )
+        return RedirectResponse(
+            url="/settings/prices?saved=location", status_code=303
         )

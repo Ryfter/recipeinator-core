@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 import re
 
@@ -430,3 +430,42 @@ def merge_ingredients(
         )
     )
     return lines
+
+
+def skip_key(name: object) -> str:
+    """Return the comparison key for an ingredient name in a skip list."""
+    return " ".join(str(name or "").split()).casefold()
+
+
+def clean_skip(value: object) -> list[str]:
+    """Return the distinct, non-empty ingredient names of a saved skip list."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    names: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        name = " ".join(item.split())
+        key = skip_key(name)
+        if key and key not in seen:
+            seen.add(key)
+            names.append(name)
+    return names
+
+
+def without_skipped(recipe: Recipe, skip: Iterable[str]) -> Recipe:
+    """Return recipe without the ingredients named in skip (unchanged if empty)."""
+    keys = {skip_key(name) for name in skip or ()}
+    keys.discard("")
+    if not keys:
+        return recipe
+    return replace(
+        recipe,
+        ingredients=[
+            ingredient
+            for ingredient in recipe.ingredients
+            if skip_key(ingredient.name) not in keys
+        ],
+        ingredient_groups={},
+    )
