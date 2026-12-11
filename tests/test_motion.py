@@ -1,12 +1,14 @@
 from pathlib import Path
 import re
 
+from csshelp import css_text
+
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "src" / "recipeinator" / "web" / "templates"
 
 BASE_HTML = (TEMPLATES / "base.html").read_text(encoding="utf-8")
 PRINT_HTML = (TEMPLATES / "print.html").read_text(encoding="utf-8")
-CSS = re.search(r"<style>(.*?)</style>", BASE_HTML, re.S).group(1)
+CSS = css_text()
 MOTION_BLOCK = CSS.split(
     "@media (prefers-reduced-motion: no-preference)", 1
 )[1].split("@media (prefers-reduced-motion: reduce)", 1)[0]

@@ -4,7 +4,7 @@
     --bg: #eef1f5; --surface: #ffffff; --raised: #ffffff; --border: #d3dae6; --text: #14213d; --muted: #52607a;
     --accent: #1f4fa3; --accent-hover: #163a7a; --on-accent: #ffffff; --rim: #1f4fa3; --rim-text: #ffffff;
     --butter: #fbe9b0; --hover: #e7edf7; --head: #f3f6fb;
-    --needs-bg: #fdf0c8; --needs-text: #6b4600;
+    --needs-bg: #fdf0c8; --needs-text: #6b4600; --err-bg: #fbdcd9; --err-text: #7a1c14;
     --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, serif;
     color-scheme: light;
   }
@@ -18,6 +18,10 @@
       color-scheme: dark;
     }
   }
+
+  .backup-status { padding: 0.5rem 0.75rem; border-radius: 8px; }
+  .backup-late { background: var(--needs-bg); color: var(--needs-text); }
+  .backup-failing { background: var(--err-bg); color: var(--err-text); }
 
   body, body.page-list { padding: 0 1rem 3rem; font-size: 1.0125rem; }
   body.page-list header.topbar { padding-block: 0.6rem; margin-bottom: 1rem; }

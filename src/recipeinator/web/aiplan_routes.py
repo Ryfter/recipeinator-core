@@ -15,7 +15,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from recipeinator.aisettings import ById
+from recipeinator.aisettings import ById, awake_map, pick
 from recipeinator.ai_providers import (
     default_supplier_factory,
     host_kind,
@@ -220,6 +220,7 @@ def _provider_kind(host: str) -> str:
 
 def _provider_options(providers: Sequence[Any], selected_id: str) -> list[dict[str, Any]]:
     options: list[dict[str, Any]] = []
+    awake = awake_map(list(providers))
     for provider in providers:
         provider_id = str(getattr(provider, "id", "") or "")
         host = _provider_host(provider)
@@ -233,6 +234,7 @@ def _provider_options(providers: Sequence[Any], selected_id: str) -> list[dict[s
                 "kind": kind,
                 "suffix": _SUFFIXES.get(kind, "(online)"),
                 "selected": provider_id == selected_id,
+                "awake": awake.get(provider_id, True),
             }
         )
     return options
@@ -456,6 +458,9 @@ def register_aiplan_routes(
             selected = ""
         if selected not in by_id:
             selected = str(getattr(providers_tuple[0], "id", "") or "") if providers_tuple else ""
+        awake = pick(list(providers_tuple), selected)
+        if awake is not None:
+            selected = awake.id
         return _render_form(request, monday=monday, selected_id=selected)
 
     @app.post("/plan/ai", response_model=None)

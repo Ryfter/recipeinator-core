@@ -52,3 +52,61 @@ def test_login_stops_when_failures_come_from_ever_changing_addresses(tmp_path):
         for n in range(52)
     ]
     assert codes[0] == 200 and codes[-1] == 429
+
+
+def test_only_a_named_proxy_network_is_believed(monkeypatch):
+    from recipeinator.web.auth_routes import _is_loopback_peer
+
+    assert not _is_loopback_peer("172.18.0.5")
+    monkeypatch.setenv("RECIPEINATOR_TRUSTED_PROXY", "172.18.0.0/16")
+    assert _is_loopback_peer("172.18.0.5") and not _is_loopback_peer("172.19.0.5")
+
+
+def _locked_client(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from recipeinator import auth
+    from recipeinator.store import open_store
+    from recipeinator.web import create_app
+
+    db = tmp_path / "r.db"
+    with open_store(db) as store:
+        auth.set_password(store, "correct horse battery")
+    app = create_app(db_path=db)
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def test_strangers_cannot_send_big_bodies(tmp_path):
+    client = _locked_client(tmp_path)
+    big = {"x": "a" * 200_000}
+    assert client.post("/login", data=big, headers={"origin": "http://127.0.0.1"}).status_code == 413
+    assert client.post("/pantry", data=big, headers={"origin": "http://127.0.0.1"}).status_code == 413
+
+
+def test_pages_cannot_be_framed(tmp_path):
+    client = _locked_client(tmp_path)
+    assert client.get("/login").headers["x-frame-options"] == "DENY"
+
+
+def test_a_crowd_of_failures_slows_login_but_does_not_lock_the_owner(tmp_path, monkeypatch):
+    from recipeinator.web import auth_routes
+
+    monkeypatch.setattr(auth_routes, "_FAILURE_LIMIT_ALL", 3)
+    monkeypatch.setattr(auth_routes, "_CROWDED_PAUSE_SECONDS", 0)
+    client = _locked_client(tmp_path)
+    headers = {"origin": "http://127.0.0.1"}
+    token = client.get("/login").text.split('name="csrf_token" value="')[1].split('"')[0]
+    for number in range(6):
+        client.post("/login", data={"password": "wrong", "csrf_token": token}, headers={**headers, "cf-connecting-ip": f"10.0.0.{number}"})
+    good = client.post("/login", data={"password": "correct horse battery", "csrf_token": token}, headers=headers, follow_redirects=False)
+    assert good.status_code == 303
+
+
+def test_nat64_addresses_are_judged_by_the_address_inside():
+    import ipaddress
+
+    from recipeinator.webimport import _is_public_address
+
+    assert not _is_public_address(ipaddress.ip_address("64:ff9b::7f00:1"))  # 127.0.0.1
+    assert not _is_public_address(ipaddress.ip_address("64:ff9b::c0a8:101"))  # 192.168.1.1
+    assert _is_public_address(ipaddress.ip_address("64:ff9b::808:808"))  # 8.8.8.8

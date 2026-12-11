@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from fastapi.testclient import TestClient
+from csshelp import css_text
 
 from recipeinator.format import render_markdown
 from recipeinator.model import Ingredient, Recipe
@@ -151,10 +152,10 @@ def test_main_page_default_toolbar_closed_overlays_and_valid_forms(tmp_path: Pat
     assert 'href="/import"' in export_panel
 
     # Overlay positioning does not push the table down (absolute panels + fixed bulk bar)
-    assert "position: absolute;" in html
-    assert ".bulk-bar {" in html
-    assert "position: fixed;" in html
-    assert '#recipe-table form:has(input[name="ids"]:checked) .bulk-bar' in html
+    assert "position: absolute;" in css_text()
+    assert ".bulk-bar {" in css_text()
+    assert "position: fixed;" in css_text()
+    assert '#recipe-table form:has(input[name="ids"]:checked) .bulk-bar' in css_text()
 
     # No nested <form> tags anywhere on the page
     checker = _FormNestingChecker()

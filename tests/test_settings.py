@@ -95,11 +95,11 @@ def _post_settings(client: TestClient, data: dict[str, str]) -> Any:
 def test_settings_table_migration_upgrades_existing_database(
     tmp_path: Path,
 ) -> None:
-    assert SCHEMA_VERSION == 10
+    assert SCHEMA_VERSION == 11
     db_path = tmp_path / "recipes.db"
     conn = sqlite3.connect(db_path)
     try:
-        conn.executescript("\n".join(MIGRATIONS[:-5]))
+        conn.executescript("\n".join(MIGRATIONS[:5]))
         conn.execute("PRAGMA user_version = 5")
         conn.commit()
     finally:

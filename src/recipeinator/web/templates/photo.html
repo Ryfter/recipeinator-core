@@ -36,7 +36,7 @@
     <input id="photo" type="file" name="photo" accept="{{ accept }}" multiple required></p>
   <p><label for="reader">Read photos and untidy text with:</label><br>
     <select id="reader" name="reader">
-      {% for o in options %}<option value="{{ o.id }}"{% if o.id == selected %} selected{% endif %}>{{ o.label }}</option>{% endfor %}
+      {% for o in options %}<option value="{{ o.id }}"{% if o.id == selected %} selected{% endif %}>{{ o.label }}{% if not o.awake %} (asleep){% endif %}</option>{% endfor %}
     </select></p>
   <div class="form-actions"><button type="submit">Read files</button></div>
 </form>

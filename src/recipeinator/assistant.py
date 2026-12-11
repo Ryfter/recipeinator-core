@@ -50,14 +50,14 @@ def quick(store: Any, text: str) -> str | None:
     if to is None:
         return None
     try:
-        state = agent_ops.call(store, "cook_step", {"to": to})
+        state = agent_ops.call(store, "cook_step", {"to": to}, channel="assistant")
     except agent_ops.OpError:
         return None
     state = state.get("session", state) or {}
     return f"Step {state['number']} of {state['total']}. {state['text']}"
 
 
-def ask(store: Any, supplier: Any, text: str, history: Sequence[dict[str, str]] = ()) -> dict[str, Any]:
+def ask(store: Any, supplier: Any, text: str, history: Sequence[dict[str, str]] = (), *, actor: str = "") -> dict[str, Any]:
     """Run one request. Returns ``{"reply": str, "did": [descriptions of changes made]}``."""
     text = text.strip()[:MAX_TEXT]
     if not text:
@@ -90,7 +90,7 @@ def ask(store: Any, supplier: Any, text: str, history: Sequence[dict[str, str]] 
                 if name not in names:
                     raise agent_ops.OpError(f"Unknown operation '{name}'.")
                 arguments = json.loads(function.get("arguments") or "{}")
-                result: Any = agent_ops.call(store, name, arguments)
+                result: Any = agent_ops.call(store, name, arguments, channel="assistant", actor=actor)
                 if agent_ops.OPERATIONS[name][1] == "write":
                     did.append(_describe(name, arguments))
             except (agent_ops.OpError, ValueError) as exc:

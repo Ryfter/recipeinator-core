@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}What agents changed — Recipeinator{% endblock %}
+{% block content %}
+<h1>What agents changed</h1>
+{% if entries %}
+<div class="table-wrap">
+  <table class="activity-table">
+    <thead>
+      <tr><th>When</th><th>Channel</th><th>Who</th><th>What</th><th>Details</th></tr>
+    </thead>
+    <tbody>
+      {% for entry in entries %}
+      <tr{% if not entry.ok %} class="activity-failed"{% endif %}>
+        <td>{{ entry.at }}</td>
+        <td>{{ entry.channel }}</td>
+        <td>{{ entry.actor }}</td>
+        <td>{{ entry.operation }}</td>
+        <td>{{ entry.details }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p>No agent changes yet.</p>
+{% endif %}
+{% endblock %}

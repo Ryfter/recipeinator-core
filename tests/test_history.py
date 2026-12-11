@@ -242,7 +242,7 @@ def test_diff_lines() -> None:
 def test_edit_records_previous_version_and_unchanged_save_records_nothing(
     store,
 ) -> None:
-    assert SCHEMA_VERSION == 10
+    assert SCHEMA_VERSION == 11
     markdown = add_recipe(store)
     assert list_history(store, "pancakes") == []
 

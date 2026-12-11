@@ -15,6 +15,7 @@ import zlib
 
 from fastapi.testclient import TestClient
 import pytest
+from csshelp import css_text
 
 from recipeinator.format import parse_markdown, render_markdown
 from recipeinator.media import MediaStore
@@ -1094,8 +1095,8 @@ def test_calm_rating_mark_style_cookie_and_menu_contents(tmp_path: Path) -> None
     # 6. Info is collapsed by default and desktop CSS never hides #info > summary
     assert _open_details_ids(r_both_stars.text) == []
     assert '<details id="info">' in r_both_stars.text
-    assert ".recipe-top[data-no-pictures=\"1\"]" in r_both_stars.text
-    assert "@media (min-width: 641px)" not in r_both_stars.text
+    assert ".recipe-top[data-no-pictures=\"1\"]" in css_text()
+    assert "@media (min-width: 641px)" not in css_text()
 
 
 # ---------------------------------------------------------------------------

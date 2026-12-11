@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 import time
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
@@ -18,6 +19,7 @@ from recipeinator.store import open_store
 _FAILURE_LIMIT = 5
 _FAILURE_LIMIT_ALL = 50  # a guesser can fake the address each limit is counted by
 _FAILURE_WINDOW_SECONDS = 15 * 60
+_CROWDED_PAUSE_SECONDS = 5  # past the all-visitors limit, one try at a time, so the owner can still get in
 
 
 def _is_exempt_path(path: str) -> bool:
@@ -112,11 +114,14 @@ class AuthMiddleware:
 
 
 def _is_loopback_peer(value: str) -> bool:
+    """A proxy we believe about the visitor: this computer, or the network named in RECIPEINATOR_TRUSTED_PROXY."""
     cleaned = value.strip().lower()
     if cleaned in ("localhost", "testclient"):
         return True
     try:
-        return ipaddress.ip_address(cleaned).is_loopback
+        address = ipaddress.ip_address(cleaned)
+        trusted = os.environ.get("RECIPEINATOR_TRUSTED_PROXY", "").strip()
+        return address.is_loopback or bool(trusted) and address in ipaddress.ip_network(trusted)
     except ValueError:
         return False
 
@@ -167,6 +172,15 @@ def register_auth_routes(app: Any, templates: Any, *, db_path: Path | str) -> No
 
     app.add_middleware(AuthMiddleware, db_path=db_path)
 
+    def _visitor_is_known(scope: dict[str, Any]) -> bool:
+        with open_store(db_path) as store:
+            return not auth_mod.password_enabled(store) or auth_mod.session_valid(
+                store, _cookie_token(scope), int(time.time())
+            )
+
+    app.state.visitor_is_known = _visitor_is_known
+    last_crowded_try = [0.0]
+
     def _login_page(
         request: Request, *, next_value: str = "", error: str = ""
     ) -> HTMLResponse:
@@ -212,7 +226,10 @@ def register_auth_routes(app: Any, templates: Any, *, db_path: Path | str) -> No
             if not auth_mod.password_enabled(store):
                 return RedirectResponse(url="/", status_code=303)
             everyone = sum(len(_recent_failures(other, now)) for other in list(failures))
-            if len(_recent_failures(key, now)) >= _FAILURE_LIMIT or everyone >= _FAILURE_LIMIT_ALL:
+            crowded = everyone >= _FAILURE_LIMIT_ALL and now - last_crowded_try[0] < _CROWDED_PAUSE_SECONDS
+            if everyone >= _FAILURE_LIMIT_ALL:
+                last_crowded_try[0] = now if not crowded else last_crowded_try[0]
+            if len(_recent_failures(key, now)) >= _FAILURE_LIMIT or crowded:
                 return PlainTextResponse(
                     "Too many failed login attempts. Try again later.",
                     status_code=429,

@@ -34,7 +34,7 @@
     <div><label for="capture-photo">Photo</label><input id="capture-photo" name="photo" type="file" accept="image/*" capture="environment" required></div>
     <div><label for="capture-provider">Provider</label>
       <select id="capture-provider" name="provider">
-        {% for provider in providers %}<option value="{{ provider.id }}"{% if provider.selected %} selected{% endif %}>{{ provider.label }} {{ provider.suffix }}</option>{% endfor %}
+        {% for provider in providers %}<option value="{{ provider.id }}"{% if provider.selected %} selected{% endif %}>{{ provider.label }} {{ provider.suffix }}{% if provider.awake is defined and not provider.awake %} (asleep){% endif %}</option>{% endfor %}
       </select>
     </div>
     {% if warning %}

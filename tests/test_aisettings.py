@@ -62,3 +62,12 @@ def test_check_names_the_models_the_server_has(tmp_path):
     provider = aisettings.add(tmp_path / "r.db", name="", base_url="http://127.0.0.1:1234/v1", model="wrong", key="")
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"data": [{"id": "gemma"}]}))
     assert "It has: gemma" in aisettings.check(provider, transport)
+
+
+def test_the_first_computer_that_answers_is_used(monkeypatch):
+    from recipeinator.ai_providers import ProviderConfig
+
+    asleep, awake, other = (ProviderConfig(id=n, label=n, base_url=f"http://{n}.lan/v1", model="m") for n in "abc")
+    monkeypatch.setattr(aisettings, "answers", lambda provider: provider.id != "a")
+    assert aisettings.first_awake([asleep, awake, other]).id == "b"
+    assert aisettings.first_awake([asleep]) is None

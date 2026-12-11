@@ -15,7 +15,7 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from recipeinator import media
-from recipeinator.aisettings import ById
+from recipeinator.aisettings import ById, awake_map, pick
 from recipeinator.ai_providers import (
     ProviderConfig,
     default_supplier_factory,
@@ -83,13 +83,14 @@ def register_photo_routes(
     def kind(provider: ProviderConfig) -> str:
         return host_kind(provider_host(provider))
 
-    def options() -> list[dict[str, str]]:
+    def options() -> list[dict[str, Any]]:
+        awake = awake_map(list(providers))
         found = [
-            {"id": p.id, "label": f"{p.label} ({_WHERE[kind(p)]})", "kind": kind(p)}
+            {"id": p.id, "label": f"{p.label} ({_WHERE[kind(p)]})", "kind": kind(p), "awake": awake.get(p.id, True)}
             for p in sorted(providers, key=lambda p: kind(p) != "local")
         ]
         basic = "Basic reader (on this computer)" if find_tesseract() else "Documents only (on this computer)"
-        found.append({"id": OCR, "label": basic, "kind": "local"})
+        found.append({"id": OCR, "label": basic, "kind": "local", "awake": True})
         return found
 
     def page(request: Request, status_code: int = 200, **context: Any) -> Any:
@@ -97,6 +98,9 @@ def register_photo_routes(
             "csrf_token": app.state.csrf_token, "options": options(), "selected": "", "accept": ACCEPT,
             "problems": [], "warning": "", "warning_host": "", "recipes": [], "unread": [], "saved": [],
         }
+        if not context.get("selected") and len(providers) > 1 and not any(kind(p) == "local" for p in providers):
+            ready = pick([p for p in providers if kind(p) == "network"])
+            context["selected"] = ready.id if ready else ""
         return templates.TemplateResponse(request, "photo.html", {**base, **context}, status_code=status_code)
 
     async def handle(request: Request, form: Any) -> Any:

@@ -11,7 +11,7 @@ from datetime import date
 from fractions import Fraction
 from typing import Any
 
-from recipeinator import cooksession, guests, invites, mealplan, pantry, shoplist, tossed, useby, trips
+from recipeinator import activity, cooksession, guests, invites, mealplan, notes, pantry, shoplist, tossed, useby, trips
 from recipeinator.shopping import merge_ingredients
 from recipeinator.suggest import pick_random
 
@@ -429,6 +429,67 @@ def list_invitations(store: Any) -> dict[str, Any]:
     return {"invitations": invitations}
 
 
+def add_recipe_note(store: Any, recipe_id: str, note: str) -> dict[str, Any]:
+    try:
+        line = notes.add_note(store, recipe_id, note)
+    except KeyError:
+        raise OpError(f"No recipe '{recipe_id}'.") from None
+    except ValueError as exc:
+        raise OpError(str(exc)) from None
+    return {"id": recipe_id, "added": line}
+
+
+_FLAGS = {"up": "Thumbs up", "down": "Thumbs down", "none": ""}
+
+
+def rate_recipe(store: Any, recipe_id: str, stars: int = 0, flag: str = "", review: str = "") -> dict[str, Any]:
+    changes: dict[str, str] = {}
+    if stars:
+        if stars not in range(1, 6):
+            raise OpError("Stars are 1 to 5.")
+        changes["Rating"] = str(stars)
+    if flag:
+        if flag not in _FLAGS:
+            raise OpError("The flag is up, down or none.")
+        changes["Flag"] = _FLAGS[flag]
+    if review:
+        changes["Review"] = review
+    if not changes:
+        raise OpError("Give stars, a flag or a review.")
+    try:
+        store.update_info(recipe_id, changes)
+    except KeyError:
+        raise OpError(f"No recipe '{recipe_id}'.") from None
+    except ValueError as exc:
+        raise OpError(str(exc)) from None
+    info = store.get(recipe_id).info
+    shown = {"Thumbs up": "up", "Thumbs down": "down"}.get(info.get("Flag", ""), "")
+    rating = info.get("Rating", "")
+    return {"id": recipe_id, "rating": int(rating) if rating.isdigit() else 0, "flag": shown}
+
+
+def import_recipe_url(store: Any, url: str) -> dict[str, Any]:
+    """Fetch a recipe page, save it marked Needs review."""
+    from recipeinator import webimport
+    from recipeinator.format import parse_markdown, render_markdown
+
+    result = webimport.import_url(url)
+    if not result.ok:
+        raise OpError(result.problems[0] if result.problems else "That page could not be imported.")
+    recipe = parse_markdown(result.markdown)
+    recipe.info["Import review"] = "Needs review"
+    markdown = render_markdown(recipe)
+    original = recipe.recipe_id
+    renamed_from = ""
+    if webimport.store_has_id(store, original):
+        renamed_from = original
+        markdown = webimport.rename_markdown(markdown, webimport.next_available_id(store, original))
+    problems = store.add_markdown(markdown)
+    if problems:
+        raise OpError(str(problems[0].message))
+    return {"id": parse_markdown(markdown).recipe_id, "title": result.title, "renamed_from": renamed_from}
+
+
 _TEXT = {"type": "string"}
 
 
@@ -468,13 +529,35 @@ OPERATIONS: dict[str, tuple[Any, str, str, dict[str, Any]]] = {
     "cook_step": (cook_step, "write", "Move the cook session to next, back, repeat or a step number.", _schema(("to",), to=_TEXT)),
     "cook_current": (cook_current, "read", "The current cook session step.", _schema()),
     "cook_stop": (cook_stop, "write", "Stop the cook session.", _schema()),
+    "add_recipe_note": (add_recipe_note, "write", "Add a dated cook's note to a recipe, such as 'less salt next time'.",
+                        _schema(("recipe_id", "note"), recipe_id=_TEXT, note=_TEXT)),
+    "rate_recipe": (rate_recipe, "write", "Rate a recipe: 1-5 stars, thumbs up or down, or a short review.",
+                    _schema(("recipe_id",), recipe_id=_TEXT, stars={"type": "integer"}, flag=_TEXT, review=_TEXT)),
+    "import_recipe_url": (import_recipe_url, "write", "Save a recipe from a web page address; it is marked for review.",
+                          _schema(("url",), url=_TEXT)),
 }
 
 _TYPES = {"string": str, "integer": int, "boolean": bool}
 
 
-def call(store: Any, name: str, arguments: Any = None) -> Any:
-    """Validate ``arguments`` against the operation's schema and run it."""
+def call(store: Any, name: str, arguments: Any = None, *, channel: str = "", actor: str = "") -> Any:
+    """Validate ``arguments`` against the operation's schema and run it.
+
+    With a ``channel``, a write is recorded in the activity log (failed or not); reads never are.
+    """
+    if not channel or name not in OPERATIONS or OPERATIONS[name][1] != "write":
+        return _run(store, name, arguments)
+    logged = arguments if isinstance(arguments, dict) else {}
+    try:
+        result = _run(store, name, arguments)
+    except OpError:
+        activity.record(store, channel=channel, actor=actor, operation=name, arguments=logged, ok=False)
+        raise
+    activity.record(store, channel=channel, actor=actor, operation=name, arguments=logged, ok=True)
+    return result
+
+
+def _run(store: Any, name: str, arguments: Any = None) -> Any:
     if name not in OPERATIONS:
         raise OpError(f"Unknown operation '{name}'.")
     function, _, _, schema = OPERATIONS[name]

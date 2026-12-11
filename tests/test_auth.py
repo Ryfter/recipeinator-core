@@ -52,13 +52,13 @@ def _make_enabled(db_path):
 
 
 def test_schema_version_and_old_database_upgrade(tmp_path):
-    assert SCHEMA_VERSION == 10
-    assert len(MIGRATIONS) == 10
+    assert SCHEMA_VERSION == 11
+    assert len(MIGRATIONS) == 11
 
     db_path = _db(tmp_path)
     conn = sqlite3.connect(db_path)
     try:
-        for migration in MIGRATIONS[:-2]:
+        for migration in MIGRATIONS[:8]:
             conn.executescript(migration)
         conn.execute("PRAGMA user_version = 8")
         conn.commit()

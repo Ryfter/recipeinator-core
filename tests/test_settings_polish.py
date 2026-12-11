@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 from pathlib import Path
 import re
+from csshelp import css_text
 import sqlite3
 import zipfile
 
@@ -152,7 +153,7 @@ def test_settings_sections_are_polished(tmp_path):
     assert 'name="csrf_token"' in backup
     assert "Download backup" in backup
 
-    css_match = re.search(r"\.rating-style-form\s*\{[^}]+\}", html)
+    css_match = re.search(r"\.rating-style-form\s*\{[^}]+\}", css_text())
     assert css_match is not None
     assert "border-top" not in css_match.group(0)
 

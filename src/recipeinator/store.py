@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 import hashlib
 import json
 import os
@@ -232,6 +232,18 @@ MIGRATIONS: tuple[str, ...] = (
         dislikes TEXT NOT NULL DEFAULT '',
         note TEXT NOT NULL DEFAULT ''
     );
+    """,
+    """
+    CREATE TABLE agent_activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        actor TEXT NOT NULL DEFAULT '',
+        operation TEXT NOT NULL,
+        summary TEXT NOT NULL DEFAULT '',
+        ok INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE INDEX idx_agent_activity_at ON agent_activity(id DESC);
     """,
 )
 
@@ -508,6 +520,31 @@ def _find_recipe_id_line(text: str) -> int | None:
     return info_line
 
 
+MIGRATION_BACKUPS_KEPT = 3
+_now: Callable[[], datetime] = datetime.now
+
+
+def _backup_before_migration(conn: sqlite3.Connection, db_path: Path, from_version: int) -> Path:
+    """Copy the open database beside itself, so a failed update can be undone; keep only the newest few copies."""
+    stamp = _now().strftime("%Y%m%d%H%M%S")
+    final = db_path.with_name(f"{db_path.name}.pre-v{from_version + 1}-{stamp}.bak")
+    partial = final.with_name(final.name + ".partial")
+    try:
+        target = sqlite3.connect(partial)
+        try:
+            conn.backup(target)
+        finally:
+            target.close()
+        os.replace(partial, final)
+    except (sqlite3.Error, OSError) as exc:
+        partial.unlink(missing_ok=True)
+        raise StoreError(f"could not copy the database before migrating: {exc}") from exc
+    older = sorted(db_path.parent.glob(f"{db_path.name}.pre-v*.bak"), key=lambda path: path.stat().st_mtime)
+    for stale in older[:-MIGRATION_BACKUPS_KEPT]:
+        stale.unlink(missing_ok=True)
+    return final
+
+
 def open_store(path: Path | str) -> Store:
     """Open (creating parent directories if needed) and migrate a SQLite Store."""
     path_str = str(path)
@@ -535,6 +572,8 @@ def open_store(path: Path | str) -> Store:
                 f"supported version {len(migrations)} (database was made by a "
                 "newer recipeinator)"
             )
+        if connect_target != ":memory:" and 0 < current_version < len(migrations):
+            _backup_before_migration(conn, db_path, current_version)
         for idx in range(current_version, len(migrations)):
             version = idx + 1
             sql = migrations[idx].strip()

@@ -36,3 +36,16 @@ guest records off a public copy (`RECIPEINATOR_GUESTS=off`).
 "Next", "back" and "repeat" answer at once. Other questions go to the AI model on your own computer and take some
 seconds. The token can change your recipe box, so delete the shortcut and revoke the token if a phone is lost.
 On Android, any automation app that can send the same POST and speak the reply will do.
+
+## Saving a recipe from your phone's share sheet (iPhone shortcut)
+1. Make a token with write scope: `recipeinator token create share --scope write --db /path/to/recipes.db`
+2. In the Shortcuts app, make a shortcut that **Receives URLs from Share Sheet**, then add:
+   - **Get Contents of URL**: `http://YOUR-HOST:8765/api/v1/call/import_recipe_url`, method POST, header
+     `Authorization` = `Bearer YOUR-TOKEN`, request body JSON with `url` = Shortcut Input
+   - **Get Dictionary Value** `result.title`
+   - **Show Notification** "Saved: " followed by the title
+3. In a browser, tap Share on a recipe page and pick the shortcut.
+
+The token needs write scope. The recipe arrives marked Needs review, so a person checks it before trusting it. If the
+page has no recipe on it, nothing is saved and the reply says why. On Android, any automation app that can POST the same
+body will do.

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from importlib import metadata as importlib_metadata
 import os
 from pathlib import Path
@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from recipeinator.backup import BackupError, create_backup
+from recipeinator.backup_status import describe, read_status
 from recipeinator.elevation import choose_elevation, normalize_zip
 from recipeinator.store import open_store
 
@@ -430,6 +431,7 @@ def register_settings_routes(
             "instance_version": instance_app_version or "",
             "database_filename": database_filename,
             "db_filename": database_filename,
+            "backup_status": describe(read_status(db_path), datetime.now(timezone.utc)),
             "database_file": database_filename,
             "recipe_count": recipe_count,
             "recipes_count": recipe_count,

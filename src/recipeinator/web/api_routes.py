@@ -77,7 +77,10 @@ def register_api_routes(app: Any, *, db_path: Path | str) -> None:
                 message = None
             if not isinstance(message, dict):
                 return JSONResponse(mcp_server._error_response(None, -32700, "parse error"), status_code=400)
-            reply = mcp_server._handle_message(message, store, not auth.allows(scope or "", "write"))
+            reply = mcp_server._handle_message(
+                message, store, not auth.allows(scope or "", "write"),
+                channel="mcp", actor=auth.token_name(store, _bearer_token(request) or ""),
+            )
         return Response(status_code=202) if reply is None else JSONResponse(reply)
 
     @app.get("/api/v1/operations")
@@ -122,7 +125,10 @@ def register_api_routes(app: Any, *, db_path: Path | str) -> None:
             if not isinstance(arguments, dict):
                 return _error(400, "request body must be a JSON object")
             try:
-                result = agent_ops.call(store, name, arguments)
+                result = agent_ops.call(
+                    store, name, arguments,
+                    channel="api", actor=auth.token_name(store, _bearer_token(request) or ""),
+                )
             except agent_ops.OpError as exc:
                 return _error(400, str(exc) or "invalid operation arguments")
             except Exception:

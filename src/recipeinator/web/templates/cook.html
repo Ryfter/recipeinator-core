@@ -106,6 +106,12 @@
     <button type="button" id="cook-prev" class="cook-nav-btn">Previous</button>
     <button type="button" id="cook-next" class="cook-nav-btn">Next</button>
   </nav>
+  <form id="cook-note-form" class="cook-note-form" method="post" action="/recipes/{{ recipe.recipe_id }}/notes">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="cook-note-text">Add a note</label>
+    <input id="cook-note-text" name="note" maxlength="500" placeholder="Next time: less salt">
+    <button type="submit">Save note</button>
+  </form>
   <div class="cook-voice-controls">
     <button type="button" id="cook-voice" class="cook-voice" aria-pressed="false">Hands-free: off</button>
   </div>
@@ -536,6 +542,36 @@
     if (voiceStatus) {
       voiceStatus.textContent = message;
     }
+  }
+
+  var noteForm = document.getElementById("cook-note-form");
+  var noteText = document.getElementById("cook-note-text");
+  if (noteForm && noteText) {
+    noteForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!noteText.value.trim()) {
+        setVoiceStatus("Type a note first.");
+        return;
+      }
+      var body = new URLSearchParams();
+      body.set("note", noteText.value);
+      fetch(noteForm.getAttribute("action"), {
+        method: "POST",
+        headers: { "X-CSRF-Token": "{{ csrf_token }}", "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+        redirect: "manual"
+      }).then(function (response) {
+        // A saved note answers with a redirect, which fetch reports as an opaque redirect.
+        if (response.type === "opaqueredirect" || response.ok) {
+          noteText.value = "";
+          setVoiceStatus("Note saved.");
+        } else {
+          setVoiceStatus("The note was not saved.");
+        }
+      }).catch(function () {
+        setVoiceStatus("The note was not saved.");
+      });
+    });
   }
 
   function setVoiceButtonOn() {

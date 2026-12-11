@@ -16,7 +16,7 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from recipeinator.aisettings import ById
+from recipeinator.aisettings import ById, awake_map
 from recipeinator import receipts
 from recipeinator.purchases import add_purchase
 from recipeinator.store import open_store
@@ -105,13 +105,17 @@ def _kind(host: str, provider: Any = None) -> str:
     return ai_providers.host_kind(ai_providers.provider_host(provider))
 
 
-def _options(providers: Any, remembered: str = "") -> list[dict[str, Any]]:
+def _options(providers: Any, remembered: str = "", awake: Mapping[str, bool] | None = None) -> list[dict[str, Any]]:
     options: list[dict[str, Any]] = []
     for provider in providers or ():
         host = _host(provider)
         kind = _kind(host, provider)
         options.append({"id": _pid(provider), "label": _label(provider), "host": host, "kind": kind, "suffix": _SUFFIXES.get(kind, "(online)"), "selected": False})
+        if awake is not None:
+            options[-1]["awake"] = awake.get(options[-1]["id"], True)
     ids = [option["id"] for option in options]
+    if awake is not None and remembered in ids and not awake.get(remembered, True):
+        remembered = next((o["id"] for o in options if o["awake"]), remembered)
     selected = remembered if remembered in ids else next((o["id"] for o in options if o["kind"] == "local"), "")
     if not selected and options:
         selected = options[0]["id"]
@@ -329,7 +333,7 @@ def register_capture_routes(app: Any, templates: Any, *, db_path: Path | str, pr
 
     def _render(request: Request, *, mode: str = "form", status_code: int = 200, selected_id: str = "", warning: str = "", warning_host: str = "", error: str = "", notes: Any = (), errors: Any = (), rows: Any = (), store: str = "", bought_on: Any = "") -> Any:
         remembered, _hosts, lookup_setting = _cfg(db_path)
-        options = _options(providers_tuple, remembered)
+        options = _options(providers_tuple, remembered, awake_map(list(providers_tuple)))
         if selected_id and any(option["id"] == selected_id for option in options):
             for option in options:
                 option["selected"] = option["id"] == selected_id

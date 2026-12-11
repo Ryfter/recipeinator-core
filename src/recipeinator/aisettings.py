@@ -11,7 +11,9 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Iterator, Mapping, Sequence
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -115,6 +117,69 @@ def check(provider: ProviderConfig, transport: httpx.BaseTransport | None = None
     if provider.model in names:
         return f"Connected. {provider.model} is there."
     return f"Connected, but there is no model called {provider.model}. It has: {', '.join(names[:12]) or 'none'}."
+
+
+def answers(provider: ProviderConfig, transport: httpx.BaseTransport | None = None) -> bool:
+    """Whether the model's server is up right now. A sleeping computer is given up on quickly."""
+    key = os.environ.get(provider.api_key_env) if provider.api_key_env else None
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    try:
+        with httpx.Client(transport=transport, timeout=httpx.Timeout(3.0, connect=1.5)) as client:
+            return client.get(provider.base_url.rstrip("/") + "/models", headers=headers).is_success
+    except httpx.HTTPError:
+        return False
+
+
+PROBE_CACHE_SECONDS: float = 60.0
+_probe_cache: dict[str, tuple[float, bool]] = {}  # base_url -> (monotonic time, answered)
+
+
+def clear_probe_cache() -> None:
+    _probe_cache.clear()
+
+
+def awake_map(
+    providers: Sequence[ProviderConfig],
+    *,
+    now: Callable[[], float] = time.monotonic,
+    probe: Callable[[ProviderConfig], bool] | None = None,
+) -> dict[str, bool]:
+    """provider.id -> whether it answers. Probes in parallel only providers whose address has no answer younger than
+    PROBE_CACHE_SECONDS. Cloud providers are reported True without a request leaving from here."""
+    check_one = probe or (lambda provider: answers(provider))  # looked up at call time so tests can replace it
+    moment = now()
+    result: dict[str, bool] = {}
+    due: list[ProviderConfig] = []
+    for provider in providers:
+        if host_kind(provider_host(provider)) == "internet":
+            result[provider.id] = True
+            continue
+        cached = _probe_cache.get(provider.base_url)
+        if cached is not None and moment - cached[0] < PROBE_CACHE_SECONDS:
+            result[provider.id] = cached[1]
+        else:
+            due.append(provider)
+    if due:
+        with ThreadPoolExecutor(max_workers=len(due)) as pool:
+            answered = list(pool.map(check_one, due))
+        for provider, ok in zip(due, answered):
+            _probe_cache[provider.base_url] = (moment, ok)
+            result[provider.id] = ok
+    return result
+
+
+def pick(providers: Sequence[ProviderConfig], preferred_id: str = "", **kw: Any) -> ProviderConfig | None:
+    """The preferred provider if it is awake; else the first awake one in list order; else None."""
+    if not providers:
+        return None
+    awake = awake_map(providers, **kw)
+    preferred = next((p for p in providers if preferred_id and p.id == preferred_id and awake.get(p.id)), None)
+    return preferred or next((p for p in providers if awake.get(p.id)), None)
+
+
+def first_awake(providers: Sequence[ProviderConfig]) -> ProviderConfig | None:
+    """The first model, in the order listed, whose computer answers."""
+    return pick(providers)
 
 
 class Providers(Sequence[ProviderConfig]):

@@ -56,10 +56,12 @@
 <section id="ai-settings">
   <h2>AI models</h2>
   <p><a href="/settings/ai">Add a local model or an API key</a></p>
+  <p><a href="/activity">What agents changed</a></p>
 </section>
 
 <section id="backup-settings">
   <h2>Backup</h2>
+  {% if backup_status and backup_status[1] != "none" %}<p id="backup-status" class="backup-status backup-{{ backup_status[1] }}">{{ backup_status[0] }}</p>{% endif %}
   <p>Download a zip containing the database and pictures.</p>
   <form method="post" action="/settings/backup" id="backup-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

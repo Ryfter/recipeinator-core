@@ -164,7 +164,7 @@ def test_validate_made_rules() -> None:
 
 
 def test_migration_5_backfills_made_and_recomputes_search_text(tmp_path: Path) -> None:
-    assert SCHEMA_VERSION == 10
+    assert SCHEMA_VERSION == 11
     db_path = tmp_path / "v4.db"
 
     r1 = _make_recipe(

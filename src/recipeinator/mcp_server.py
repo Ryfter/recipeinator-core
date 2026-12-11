@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
-from recipeinator import agent_ops
+from recipeinator import agent_ops, auth
 from recipeinator.store import StoreError, default_db_path, open_store
 
 _DEFAULT_PROTOCOL_VERSION = "2024-11-05"
@@ -37,7 +37,7 @@ def _tool_definitions(read_only: bool) -> list[dict[str, Any]]:
     tools: list[dict[str, Any]] = []
     for name, entry in agent_ops.OPERATIONS.items():
         _function, scope, description, schema = entry
-        if read_only and scope == "write":
+        if read_only and not auth.allows("read", scope):
             continue
         tools.append(
             {
@@ -62,7 +62,7 @@ def _tool_result(result: Any, is_error: bool) -> dict[str, Any]:
 
 
 def _handle_message(
-    message: dict[str, Any], store: Any, read_only: bool
+    message: dict[str, Any], store: Any, read_only: bool, *, channel: str = "mcp", actor: str = ""
 ) -> dict[str, Any] | None:
     method = message.get("method")
     if isinstance(method, str) and method.startswith("notifications/"):
@@ -129,7 +129,7 @@ def _handle_message(
                 ),
             )
         _function, scope, _description, _schema = entry
-        if read_only and scope == "write":
+        if read_only and not auth.allows("read", scope):
             return _response(
                 message_id,
                 result=_tool_result(
@@ -138,7 +138,7 @@ def _handle_message(
                 ),
             )
         try:
-            result = agent_ops.call(store, tool_name, arguments)
+            result = agent_ops.call(store, tool_name, arguments, channel=channel, actor=actor)
         except agent_ops.OpError as exc:
             return _response(
                 message_id,

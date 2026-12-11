@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from dataclasses import dataclass
+from typing import Any
 from html.parser import HTMLParser
 import ipaddress
 import json
@@ -99,6 +101,9 @@ def _logical_url(parts) -> str:
     )
 
 
+_NAT64_NETWORK = ipaddress.ip_network("64:ff9b::/96")
+
+
 def _is_public_address(ip) -> bool:
     if isinstance(ip, ipaddress.IPv6Address):
         mapped = ip.ipv4_mapped
@@ -106,6 +111,8 @@ def _is_public_address(ip) -> bool:
             return _is_public_address(mapped)
         if ip.sixtofour is not None and not _is_public_address(ip.sixtofour):
             return False
+        if ip in _NAT64_NETWORK:  # a gateway turns these into IPv4 traffic, so judge the address inside
+            return _is_public_address(ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF))
     if (
         ip.is_unspecified
         or ip.is_loopback
@@ -993,3 +1000,160 @@ def import_url(
     if problems:
         return Result(False, "", recipe.title, problems)
     return Result(True, markdown, recipe.title, ())
+
+
+# Helpers shared with the web page and the agent operation (saving an import).
+_ID_LINE_RE = re.compile(
+    r"^(?P<prefix>[ \t]*(?:[-*+]\s*)?(?:recipe[\s_-]*id|identifier|id)\s*[:=][ \t]*[\"']?)"
+    r"(?P<value>[A-Za-z0-9][A-Za-z0-9_-]*)",
+    re.IGNORECASE | re.MULTILINE,
+)
+_TABLE_ID_RE = re.compile(
+    r"^(?P<prefix>\|[ \t]*(?:recipe[\s_-]*id|identifier|id)[ \t]*\|[ \t]*[\"']?)"
+    r"(?P<value>[A-Za-z0-9][A-Za-z0-9_-]*)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _parsed_markdown(markdown: str):
+    try:
+        return parse_markdown(markdown)
+    except Exception:
+        return None
+
+
+def rename_markdown(markdown: str, new_id: str) -> str:
+    for pattern in (_ID_LINE_RE, _TABLE_ID_RE):
+        match = pattern.search(markdown)
+        if match:
+            return markdown[: match.start("value")] + new_id + markdown[match.end("value") :]
+    recipe = _parsed_markdown(markdown)
+    if recipe is None:
+        return markdown
+    try:
+        changed = dataclasses.replace(recipe, recipe_id=new_id)
+    except Exception:
+        try:
+            import copy
+
+            changed = copy.copy(recipe)
+            changed.recipe_id = new_id
+        except Exception:
+            return markdown
+    try:
+        return render_markdown(changed)
+    except Exception:
+        return markdown
+
+
+def _id_in_items(items: Any, recipe_id: str) -> bool:
+    if items is None:
+        return False
+    if isinstance(items, dict):
+        if recipe_id in items:
+            return True
+        return _id_in_items(list(items.values()), recipe_id)
+    if isinstance(items, (str, bytes)):
+        return str(items) == recipe_id
+    try:
+        iterator = iter(items)
+    except Exception:
+        return False
+    for item in iterator:
+        if item == recipe_id:
+            return True
+        if isinstance(item, dict):
+            for key in ("recipe_id", "id", "slug"):
+                if str(item.get(key, "")) == recipe_id:
+                    return True
+        elif isinstance(item, (list, tuple)):
+            if item and str(item[0]) == recipe_id:
+                return True
+        else:
+            for attr in ("recipe_id", "id", "slug"):
+                candidate = getattr(item, attr, None)
+                if isinstance(candidate, str) and candidate == recipe_id:
+                    return True
+    return False
+
+
+def store_has_id(store: Any, recipe_id: str) -> bool:
+    if not recipe_id:
+        return False
+    conn = (
+        getattr(store, "_conn", None)
+        or getattr(store, "conn", None)
+        or getattr(store, "_connection", None)
+    )
+    if conn is not None:
+        try:
+            tables = []
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%recipe%'"
+            ):
+                try:
+                    tables.append(str(row[0]))
+                except Exception:
+                    continue
+            checked = False
+            for table in tables:
+                cols = []
+                for row in conn.execute(f'PRAGMA table_info("{table}")'):
+                    try:
+                        cols.append(str(row[1]))
+                    except Exception:
+                        continue
+                id_cols = [
+                    col
+                    for col in cols
+                    if col.casefold()
+                    in {"id", "recipe_id", "recipeid", "recipe_slug", "slug", "key", "uid"}
+                ]
+                checked = checked or bool(id_cols)
+                for col in id_cols:
+                    found = conn.execute(
+                        f'SELECT 1 FROM "{table}" WHERE "{col}"=? LIMIT 1',
+                        (recipe_id,),
+                    ).fetchone()
+                    if found:
+                        return True
+            if checked:
+                return False
+        except Exception:
+            pass
+    for name in ("get_recipe", "find_recipe", "recipe_by_id", "get", "find", "lookup_recipe"):
+        method = getattr(store, name, None)
+        if not callable(method):
+            continue
+        try:
+            result = method(recipe_id)
+        except Exception:
+            continue
+        if result is not None:
+            return True
+    for name in ("list_recipes", "all_recipes", "get_recipes", "list", "all"):
+        method = getattr(store, name, None)
+        if not callable(method):
+            continue
+        try:
+            items = method()
+        except Exception:
+            continue
+        if _id_in_items(items, recipe_id):
+            return True
+    for attr in ("recipes", "_recipes", "by_id", "_by_id"):
+        value = getattr(store, attr, None)
+        if isinstance(value, dict) and recipe_id in value:
+            return True
+        if isinstance(value, (list, tuple, set, frozenset)) and _id_in_items(value, recipe_id):
+            return True
+    return False
+
+
+def next_available_id(store: Any, recipe_id: str) -> str:
+    candidate = recipe_id
+    number = 2
+    while store_has_id(store, candidate):
+        candidate = f"{recipe_id}-{number}"
+        number += 1
+    return candidate

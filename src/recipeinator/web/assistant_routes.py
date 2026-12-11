@@ -13,11 +13,13 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from recipeinator import assistant, mealplan
+from recipeinator.aisettings import pick
 from recipeinator.ai_providers import ProviderConfig, default_supplier_factory, host_kind, provider_host
 from recipeinator.store import open_store
 from recipeinator.web.api_routes import _authorise, _error, _read_capped, _success
 
 MAX_BODY_BYTES = 32 * 1024
+_ALL_ASLEEP = "None of your AI computers is switched on right now. Cooking moves like next still work."
 
 
 def register_assistant_routes(
@@ -38,14 +40,22 @@ def register_assistant_routes(
 
     def answer(text: str, history: list[dict[str, str]]) -> dict[str, Any]:
         supplier = None
+        asleep = False
         mine = own()
         if mine:
-            provider = mine[0]
-            key = os.environ.get(provider.api_key_env) if provider.api_key_env else None
-            supplier = factory(provider, key)
+            # With several computers listed, use the first one that is switched on.
+            provider = pick(mine) or (mine[0] if len(mine) == 1 else None)
+            if provider is not None:
+                key = os.environ.get(provider.api_key_env) if provider.api_key_env else None
+                supplier = factory(provider, key)
+            else:
+                asleep = True
         with open_store(db_path) as store:
             try:
-                return assistant.ask(store, supplier, text, history)
+                reply = assistant.ask(store, supplier, text, history)
+                if asleep and reply["reply"].startswith("No AI model"):
+                    reply["reply"] = _ALL_ASLEEP
+                return reply
             except RuntimeError:
                 return {"reply": "The AI model did not answer. Check that it is running.", "did": []}
 

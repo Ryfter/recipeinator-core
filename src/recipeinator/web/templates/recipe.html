@@ -469,12 +469,19 @@
   {% endfor %}
 </section>
 
-{% if has_notes %}
-<section id="notes">
+<section id="{% if has_notes %}notes{% else %}add-note{% endif %}">
+  {% if has_notes %}
   <h2>Notes</h2>
   <div class="prose">{{ recipe.notes }}</div>
+  {% endif %}
+  {% if form_error and not open_panel %}<p class="form-error" role="alert">{{ form_error }}</p>{% endif %}
+  <form id="note-form" class="note-form" method="post" action="/recipes/{{ recipe.recipe_id }}/notes">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="note-text">Add a note</label>
+    <input id="note-text" name="note" maxlength="500" placeholder="Next time: less salt">
+    <button type="submit">Save note</button>
+  </form>
 </section>
-{% endif %}
 
 {% if sous_vide_check %}
 <section id="sous-vide-check" data-status="{{ sous_vide_check.status }}">

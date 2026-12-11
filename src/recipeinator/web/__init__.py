@@ -44,6 +44,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from recipeinator.notes import add_note as add_cook_note
 from recipeinator.media import (
     MAX_IMAGE_BYTES,
     MAX_PICTURES,
@@ -113,6 +114,7 @@ from recipeinator import sheet as sheet_mod
 from recipeinator import sous_vide
 from recipeinator.title_display import display_title
 from recipeinator.units import convert_ingredient
+from recipeinator.web import listcache
 from recipeinator.web.render_routes import register_render_routes
 from recipeinator.web.shopping_routes import register_shopping_routes
 from recipeinator import aisettings
@@ -134,6 +136,7 @@ from recipeinator.web.auth_routes import register_auth_routes
 from recipeinator.web.webimport_routes import register_webimport_routes
 from recipeinator.web.photo_routes import DOCUMENTS, IMAGES, register_photo_routes
 from recipeinator.web.api_routes import register_api_routes
+from recipeinator.web.activity_routes import register_activity_routes
 from recipeinator.web.assistant_routes import register_assistant_routes
 from recipeinator.web.guest_routes import register_guest_routes
 from recipeinator.web.invite_routes import register_invite_routes
@@ -687,6 +690,9 @@ def _header_value(scope: Scope, name: bytes) -> str | None:
     return None
 
 
+_STRANGER_BODY_BYTES = 64 * 1024
+
+
 class _SecurityMiddleware:
     """Enforce Host allowlist on all requests and Origin + size + CSRF checks on unsafe methods."""
 
@@ -722,6 +728,18 @@ class _SecurityMiddleware:
                 await resp(scope, receive, send)
                 return
 
+        real_send = send
+
+        async def _send_guarded(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                names = {key.lower() for key, _ in message.get("headers", [])}
+                extra = [(b"x-frame-options", b"DENY")] if b"x-frame-options" not in names else []
+                if b"x-content-type-options" not in names:
+                    extra.append((b"x-content-type-options", b"nosniff"))
+                message = {**message, "headers": [*message.get("headers", []), *extra]}
+            await real_send(message)
+
+        send = _send_guarded
         method = str(scope.get("method", "GET")).upper()
         _api_path = str(scope.get("path", ""))
         _authorization = (
@@ -751,14 +769,20 @@ class _SecurityMiddleware:
                     await resp(scope, receive, send)
                     return
 
-            # Check 3: Body size cap (Content-Length + streaming buffer)
+            # Check 3: Body size cap (Content-Length + streaming buffer). A visitor the login
+            # would turn away anyway may send only a small body, so strangers cannot fill memory.
+            known = getattr(self.state, "visitor_is_known", None)
+            stranger = _api_path == "/login" or _api_path.startswith("/r/") or (
+                known is not None and not known(scope)
+            )
+            cap = min(self.max_upload_bytes, _STRANGER_BODY_BYTES) if stranger else self.max_upload_bytes
             raw_cl = _header_value(scope, b"content-length")
             if raw_cl is not None:
                 try:
                     declared_len = int(raw_cl.strip())
                 except ValueError:
                     declared_len = -1
-                if declared_len > self.max_upload_bytes:
+                if declared_len > cap:
                     resp = PlainTextResponse("Request body too large.", status_code=413)
                     await resp(scope, receive, send)
                     return
@@ -771,7 +795,7 @@ class _SecurityMiddleware:
                     chunk = message.get("body", b"")
                     if chunk:
                         total_bytes += len(chunk)
-                        if total_bytes > self.max_upload_bytes:
+                        if total_bytes > cap:
                             resp = PlainTextResponse(
                                 "Request body too large.", status_code=413
                             )
@@ -960,6 +984,28 @@ def _extract_table_params(
 IMPORTABLE = frozenset(IMAGES + DOCUMENTS)
 
 
+def _compute_has_same_name(db_path: Path | str) -> bool:
+    """True when at least one group of same-named recipes exists (parses every recipe)."""
+    with open_store(db_path) as st:
+        recipes = [st.get(r.recipe_id) for r in st.list_recipes()]
+    return bool(build_same_name_groups([r for r in recipes if r is not None]))
+
+
+def _lead_pictures(db_path: Path | str) -> dict[str, str]:
+    """recipe_id -> lead picture path (recipe.picture stripped) for recipes that have one."""
+
+    def compute() -> dict[str, str]:
+        found: dict[str, str] = {}
+        with open_store(db_path) as st:
+            for row in st.list_recipes():
+                recipe = st.get(row.recipe_id)
+                if recipe is not None and recipe.picture and recipe.picture.strip():
+                    found[row.recipe_id] = recipe.picture.strip()
+        return found
+
+    return listcache.cached(db_path, "lead_pictures", compute)
+
+
 def create_app(
     db_path: Path | str,
     *,
@@ -1055,12 +1101,9 @@ def create_app(
                 descending=(direction == "desc"),
             )
             facets = st.facets()
-            _all_recipes = [st.get(_r.recipe_id) for _r in st.list_recipes()]
-            has_same_name = bool(
-                build_same_name_groups(
-                    [_rec for _rec in _all_recipes if _rec is not None]
-                )
-            )
+        has_same_name = listcache.cached(
+            resolved_db, "has_same_name", lambda: _compute_has_same_name(resolved_db)
+        )
 
         sort_links: dict[str, str] = {}
         for col in (
@@ -1814,6 +1857,7 @@ def create_app(
     register_history_routes(app, templates, db_path=resolved_db)
     register_webimport_routes(app, templates, db_path=resolved_db)
     register_api_routes(app, db_path=resolved_db)
+    register_activity_routes(app, templates, db_path=resolved_db)
     register_assistant_routes(app, templates, db_path=resolved_db, providers=providers, supplier_factory=ai_supplier_factory)
     # Guest allergies are other people's health details: a public copy turns the pages off.
     templates.env.globals["guests_on"] = os.environ.get("RECIPEINATOR_GUESTS") != "off"
@@ -2089,6 +2133,22 @@ def create_app(
         return RedirectResponse(
             url=_recipe_menu_url(recipe_id, "rate"), status_code=303
         )
+
+    @app.post("/recipes/{recipe_id}/notes", response_model=None)
+    async def add_note_route(request: Request, recipe_id: str) -> Any:
+        form = await request.form()
+        raw_note = form.get("note", "")
+        note_text = raw_note if isinstance(raw_note, str) else ""
+        with open_store(resolved_db) as st:
+            try:
+                add_cook_note(st, recipe_id, note_text, today=today_fn())
+            except KeyError as exc:
+                raise HTTPException(status_code=404, detail="Recipe not found") from exc
+            except ValueError as exc:
+                return _recipe_error_response(
+                    request, recipe_id, open_panel="", form_error=str(exc)
+                )
+        return RedirectResponse(url=f"/recipes/{recipe_id}#notes", status_code=303)
 
     @app.post("/recipes/{recipe_id}/made", response_model=None)
     async def add_made_route(request: Request, recipe_id: str) -> Any:

@@ -293,6 +293,16 @@ def token_scope(store: Any, secret: str, now: object = None) -> str | None:
     return str(row[0]) if row[0] else None
 
 
+def token_name(store: Any, secret: str) -> str:
+    """Return the name of the token for secret, or an empty string."""
+    if not isinstance(secret, str) or not secret.strip().startswith(TOKEN_PREFIX):
+        return ""
+    row = _connection(store).execute(
+        "SELECT name FROM api_tokens WHERE token_hash = ?", (_hash_secret(secret.strip()),)
+    ).fetchone()
+    return str(row[0] or "") if row else ""
+
+
 def allows(scope: str, needed: str) -> bool:
     """Return True when scope is at least needed in read < write < admin."""
     if scope not in _SCOPE_LEVEL or needed not in _SCOPE_LEVEL:
